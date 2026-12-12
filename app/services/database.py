@@ -1,8 +1,9 @@
+from contextlib import contextmanager
 import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 
 class VerificationDatabase:
@@ -16,11 +17,15 @@ class VerificationDatabase:
         self._lock = threading.Lock()
         self.init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def init_db(self) -> None:
         """Initializes SQLite tables and indexes if absent (non-destructive)."""
@@ -53,6 +58,25 @@ class VerificationDatabase:
                 )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_verif_verdict ON verifications(verdict)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS media_hashes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        verification_id TEXT NOT NULL,
+                        perceptual_hash TEXT NOT NULL,
+                        filename TEXT,
+                        claim_text TEXT,
+                        verdict TEXT,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_media_phash ON media_hashes(perceptual_hash)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_media_verif_id ON media_hashes(verification_id)"
                 )
                 conn.commit()
 
@@ -208,9 +232,91 @@ class VerificationDatabase:
                     return False, []
 
                 files = [f for f in (row["original_image_path"], row["ela_image_path"]) if f]
+                conn.execute("DELETE FROM media_hashes WHERE verification_id = ?", (verification_id,))
                 conn.execute("DELETE FROM verifications WHERE id = ?", (verification_id,))
                 conn.commit()
                 return True, files
+
+    def save_media_hash(
+        self,
+        verification_id: str,
+        perceptual_hash: str,
+        filename: Optional[str],
+        claim_text: Optional[str],
+        verdict: str,
+        created_at: str,
+    ) -> None:
+        """Stores a perceptual hash (dHash) for offline recycled/duplicate image matching."""
+        if not perceptual_hash:
+            return
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO media_hashes (
+                        verification_id, perceptual_hash, filename, claim_text, verdict, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        verification_id,
+                        perceptual_hash,
+                        filename,
+                        (claim_text or "")[:500] if claim_text else None,
+                        verdict,
+                        created_at,
+                    ),
+                )
+                conn.commit()
+
+    def find_similar_media_hashes(
+        self,
+        perceptual_hash: str,
+        max_distance: int = 10,
+        exclude_verification_id: Optional[str] = None,
+        limit: int = 5,
+    ) -> List[Dict[str, Any]]:
+        """Finds previously analyzed images within a Hamming distance threshold."""
+        if not perceptual_hash:
+            return []
+        try:
+            target_int = int(perceptual_hash, 16)
+        except ValueError:
+            return []
+
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT verification_id, perceptual_hash, filename, claim_text, verdict, created_at
+                    FROM media_hashes
+                    ORDER BY created_at DESC
+                    LIMIT 500
+                    """
+                ).fetchall()
+
+        matches: List[Dict[str, Any]] = []
+        for row in rows:
+            if exclude_verification_id and row["verification_id"] == exclude_verification_id:
+                continue
+            try:
+                other_int = int(row["perceptual_hash"], 16)
+            except ValueError:
+                continue
+            dist = (target_int ^ other_int).bit_count()
+            if dist <= max_distance:
+                similarity = round(max(0.0, (1.0 - (dist / 64.0)) * 100.0), 1)
+                matches.append({
+                    "verification_id": row["verification_id"],
+                    "filename": row["filename"],
+                    "claim_text": row["claim_text"],
+                    "verdict": row["verdict"],
+                    "created_at": row["created_at"],
+                    "hamming_distance": dist,
+                    "similarity_percent": similarity,
+                })
+
+        matches.sort(key=lambda item: (item["hamming_distance"], item["created_at"]))
+        return matches[:limit]
 
     def clear_all(self) -> List[str]:
         """Removes all stored verification records and returns filenames for cleanup."""
@@ -225,6 +331,7 @@ class VerificationDatabase:
                         files.append(row["original_image_path"])
                     if row["ela_image_path"]:
                         files.append(row["ela_image_path"])
+                conn.execute("DELETE FROM media_hashes")
                 conn.execute("DELETE FROM verifications")
                 conn.commit()
                 return files

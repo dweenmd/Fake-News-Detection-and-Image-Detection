@@ -70,6 +70,7 @@ def root():
             "verify_url": "/api/verify/url",
             "verify_url_preview": "/api/verify/url/preview",
             "verify_image": "/api/verify/image",
+            "verify_video": "/api/verify/video",
             "history": "/api/history",
             "about": "/api/system/about",
             "predict_v1": f"{settings.API_V1_STR}/predict",

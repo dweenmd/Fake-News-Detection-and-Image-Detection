@@ -543,6 +543,7 @@
     state.selectedFile = null;
     state.selectedFileObjectUrl = null;
     if (dom.imageFileInput) dom.imageFileInput.value = "";
+    if (dom.imageClaimInput) dom.imageClaimInput.value = "";
     if (dom.imagePreviewThumb) dom.imagePreviewThumb.src = "";
     if (dom.imagePreviewCard) dom.imagePreviewCard.classList.add("hidden");
     if (dom.imageDropzone) dom.imageDropzone.classList.remove("hidden");
@@ -601,9 +602,10 @@
     }
 
     const quality = dom.elaQualitySlider ? Number(dom.elaQualitySlider.value) || 90 : 90;
-    setBusy(true, "Computing Error Level Analysis...", "Extracting metadata, recompression residuals, and forensic signals.");
+    const claimText = dom.imageClaimInput ? dom.imageClaimInput.value.trim() : "";
+    setBusy(true, "Running Image Forensics & Origin Checks...", "Inspecting ELA residuals, AI signatures, perceptual hash memory, and reverse image matches.");
     try {
-      const report = await window.VerifactApi.verifyImage(state.selectedFile, quality);
+      const report = await window.VerifactApi.verifyImage(state.selectedFile, quality, claimText);
       renderReport(report);
       switchView("result", { resultId: report.verification_id });
     } catch (err) {
@@ -793,11 +795,17 @@
         dom.resImageSection.classList.remove("hidden");
 
         const badgeText = imgF.review_badge || "Inconclusive Forensic Result";
-        const isReview = badgeText.toLowerCase().includes("review");
+        const badgeLower = badgeText.toLowerCase();
+        let forensicBadgeCls = "status-supported";
+        if (badgeLower.includes("ai-generated")) {
+          forensicBadgeCls = "status-false";
+        } else if (badgeLower.includes("recycled") || badgeLower.includes("old")) {
+          forensicBadgeCls = "status-misleading";
+        } else if (badgeLower.includes("review") || badgeLower.includes("inconclusive")) {
+          forensicBadgeCls = "status-review-required";
+        }
         if (dom.resForensicBadge) {
-          dom.resForensicBadge.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-            isReview ? "status-review-required" : "status-supported"
-          }`;
+          dom.resForensicBadge.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${forensicBadgeCls}`;
           dom.resForensicBadge.textContent = badgeText;
         }
         if (dom.resImageQualityBadge) {
@@ -859,16 +867,136 @@
             imgF.forensic_assessment ||
             "ELA anomalies indicate compression differences and do not independently prove tampering.";
         }
+
+        // AI-Generated vs Real Card
+        const aiGen = imgF.ai_generation || null;
+        if (dom.resAiGenBadge) {
+          const aiLabel = aiGen && aiGen.label ? aiGen.label : "UNCERTAIN";
+          let badgeCls = "status-unverified";
+          let labelText = "Uncertain";
+          if (aiLabel === "AI_GENERATED") {
+            badgeCls = "status-false";
+            labelText = "AI-Generated";
+          } else if (aiLabel === "LIKELY_REAL") {
+            badgeCls = "status-supported";
+            labelText = "Likely Real";
+          }
+          dom.resAiGenBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeCls}`;
+          dom.resAiGenBadge.textContent = labelText;
+        }
+        if (dom.resAiGenScore) {
+          if (aiGen && aiGen.ai_probability !== null && aiGen.ai_probability !== undefined) {
+            dom.resAiGenScore.textContent = `AI Probability: ${aiGen.ai_probability}% • Real: ${aiGen.real_probability ?? (100 - aiGen.ai_probability).toFixed(1)}%`;
+          } else {
+            dom.resAiGenScore.textContent = "Deep-learning probability: N/A (Metadata/C2PA inspection active)";
+          }
+        }
+        if (dom.resAiGenMode) {
+          dom.resAiGenMode.textContent = aiGen && aiGen.model_name ? `Detector: ${aiGen.model_name}` : "";
+        }
+        if (dom.resAiGenNote) {
+          dom.resAiGenNote.textContent = (aiGen && aiGen.note) || "Metadata and C2PA signature scan completed.";
+        }
+
+        // Reverse Image & Recycled Media Card
+        const rev = imgF.reverse_image || null;
+        if (dom.resReverseImgBadge) {
+          const recycled = Boolean(rev && rev.recycled_media_suspected);
+          const hasMatches = rev && rev.status === "matches_found";
+          let revCls = "status-unverified";
+          let revText = "Not Configured";
+          if (recycled) {
+            revCls = "status-misleading";
+            revText = "Recycled / Old Media";
+          } else if (hasMatches) {
+            revCls = "status-inconclusive";
+            revText = "Matches Found";
+          } else if (rev && rev.status === "no_matches") {
+            revCls = "status-supported";
+            revText = "No Prior Match";
+          } else {
+            revText = "Local dHash Only";
+          }
+          dom.resReverseImgBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${revCls}`;
+          dom.resReverseImgBadge.textContent = revText;
+        }
+        if (dom.resReverseImgDate) {
+          dom.resReverseImgDate.textContent =
+            rev && rev.earliest_date ? `Earliest Seen: ${rev.earliest_date}` : "Earliest Seen: Unknown";
+        }
+        if (dom.resReverseImgHash) {
+          dom.resReverseImgHash.textContent =
+            rev && rev.perceptual_hash ? `dHash: ${rev.perceptual_hash}` : "";
+        }
+        if (dom.resReverseImgNote) {
+          dom.resReverseImgNote.textContent =
+            (rev && (rev.context_mismatch_warning || rev.note)) ||
+            "Perceptual hash check completed.";
+        }
+        if (dom.resReverseImgList) {
+          const dupItems = (rev && Array.isArray(rev.local_duplicates) ? rev.local_duplicates : []).map(
+            (d) =>
+              `<li>Local archive match (${escapeHtml(d.similarity_percent)}% similar) from ${escapeHtml(String(d.created_at || "").slice(0, 10))} — Verdict: <strong>${escapeHtml(d.verdict)}</strong></li>`
+          );
+          const webItems = (rev && Array.isArray(rev.web_matches) ? rev.web_matches : []).slice(0, 4).map((w) => {
+            const safeUrl = sanitizeHttpUrl(w.url);
+            const titleHtml = safeUrl
+              ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--text-main)]">${escapeHtml(w.title || w.domain || "Web Match")}</a>`
+              : escapeHtml(w.title || w.domain || "Web Match");
+            const badge = w.is_fact_check ? ` <span class="status-false px-1.5 py-0.5 rounded text-[10px] font-semibold">Fact-Check</span>` : "";
+            const dateStr = w.date ? ` (${escapeHtml(w.date)})` : "";
+            return `<li>${titleHtml}${dateStr}${badge}</li>`;
+          });
+          dom.resReverseImgList.innerHTML = [...dupItems, ...webItems].join("");
+        }
       } else {
         dom.resImageSection.classList.add("hidden");
       }
     }
 
+    // Fact-Check Organization Verdicts Section
+    if (dom.resFactCheckSection && dom.resFactCheckList) {
+      const fcClaims = Array.isArray(report.fact_check_claims) ? report.fact_check_claims : [];
+      if (fcClaims.length > 0) {
+        dom.resFactCheckSection.classList.remove("hidden");
+        if (dom.resFactCheckCount) {
+          dom.resFactCheckCount.textContent = `${fcClaims.length} fact-check match(es)`;
+        }
+        dom.resFactCheckList.innerHTML = fcClaims
+          .map((fc) => {
+            const safeUrl = sanitizeHttpUrl(fc.url);
+            const dateText = fc.review_date ? ` • ${escapeHtml(fc.review_date)}` : "";
+            return `
+              <div class="vf-card-subtle p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-semibold text-[var(--text-main)]">${escapeHtml(fc.publisher || "Fact-Checker")}</span>
+                    <span class="status-misleading px-2 py-0.5 rounded-full font-semibold">${escapeHtml(fc.rating || "Reviewed")}</span>
+                    <span class="text-[var(--text-muted)]">${dateText}</span>
+                  </div>
+                  <p class="text-xs sm:text-sm text-[var(--text-secondary)] leading-snug">${escapeHtml(fc.claim_text || "")}</p>
+                </div>
+                ${
+                  safeUrl
+                    ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] underline shrink-0">Read Fact-Check</a>`
+                    : ""
+                }
+              </div>
+            `;
+          })
+          .join("");
+      } else {
+        dom.resFactCheckSection.classList.add("hidden");
+        dom.resFactCheckList.innerHTML = "";
+      }
+    }
+
     // Source Analysis Section
     if (dom.resSourceSection) {
-      dom.resSourceSection.classList.toggle("hidden", isImageReport);
-      if (!isImageReport && dom.resSourcesList) {
-        const sources = Array.isArray(ev.sources) ? ev.sources : [];
+      const sources = Array.isArray(ev.sources) ? ev.sources : [];
+      const hideSources = isImageReport && sources.length === 0;
+      dom.resSourceSection.classList.toggle("hidden", hideSources);
+      if (!hideSources && dom.resSourcesList) {
         if (dom.resSourceCountBadge) {
           dom.resSourceCountBadge.textContent = `${sources.length} source(s) retrieved`;
         }
@@ -1465,7 +1593,7 @@
       "panelText", "panelUrl", "panelImage",
       "textClaimInput", "textCharCounter", "clearTextBtn", "analyzeTextBtn",
       "urlInput", "clearUrlBtn", "urlValidationMsg", "urlPreviewCard", "urlPreviewTitle", "urlPreviewMeta", "urlPreviewSummary", "previewUrlBtn", "analyzeUrlBtn",
-      "imageDropzone", "imageFileInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
+      "imageDropzone", "imageFileInput", "imageClaimInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
       "replaceImageBtn", "removeImageBtn", "elaQualitySlider", "elaQualityValue", "analyzeImageBtn",
       "homeLoadingBox", "homeLoadingTitle", "homeLoadingSub", "homeErrorBox", "homeErrorMsg", "dismissErrorBtn",
       "resultBackHomeBtn", "resTypeBadge", "resTimestamp", "resVerdictIconWrap", "resVerdictIconSvg", "resVerdictLabel", "resPredictedClassBadge", "resVerdictSubtitle",
@@ -1473,7 +1601,10 @@
       "resEvidenceInsightsRow", "resSupportingCount", "resContradictingCount", "resUnverifiedCount", "resAiExplanation", "resKeyInsightsList",
       "resUrlSection", "resUrlExternalLink", "resUrlDomain", "resUrlDate", "resUrlWords", "resUrlTitle", "resUrlSummary",
       "resImageSection", "resForensicBadge", "resImageQualityBadge", "resOrigImageImg", "resElaImageImg",
+      "resAiGenCard", "resAiGenBadge", "resAiGenScore", "resAiGenMode", "resAiGenNote",
+      "resReverseImgCard", "resReverseImgBadge", "resReverseImgDate", "resReverseImgHash", "resReverseImgNote", "resReverseImgList",
       "resImgDimensions", "resImgFormat", "resImgElaMean", "resImgElaMax", "resImgAnomaliesList", "resImgIndicatorsList", "resImgMetadataList", "resImgAssessment",
+      "resFactCheckSection", "resFactCheckCount", "resFactCheckList",
       "resSourceSection", "resSourceCountBadge", "resSourcesList", "resTechnicalDetails", "resTechnicalGrid",
       "resToggleReportBtn", "resCopySummaryBtn", "resExportJsonBtn", "resAnotherClaimBtn",
       "historySearchInput", "historyStatusSelect", "clearHistoryBtn", "clearHistoryLabel",

@@ -425,6 +425,19 @@
               </div>
             </div>
 
+            <div class="pt-2 border-t border-[var(--card-border)] space-y-1.5">
+              <label for="imageClaimInput" class="block text-xs font-medium text-[var(--text-secondary)]">
+                Optional Claim / Caption Context (helps detect old/recycled photos used out of context)
+              </label>
+              <input
+                id="imageClaimInput"
+                type="text"
+                maxlength="500"
+                placeholder="e.g., আজকের ঢাকার ভাঙচুরের ছবি / Today's protest photo in Dhaka..."
+                class="vf-input w-full px-3.5 py-2 text-xs sm:text-sm"
+              />
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--card-border)]">
               <label for="elaQualitySlider" class="flex items-center gap-3 text-xs font-medium text-[var(--text-secondary)]">
                 <span>ELA Recompression Quality:</span>
@@ -677,6 +690,32 @@
             </figure>
           </div>
 
+          <!-- AI-Generation vs Real & Reverse Image Origin Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div id="resAiGenCard" class="vf-card-subtle p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-sm font-semibold text-[var(--text-main)]">AI-Generated vs. Real Check</p>
+                <span id="resAiGenBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold status-unverified"></span>
+              </div>
+              <p id="resAiGenScore" class="text-xs font-code font-semibold text-[var(--text-main)]"></p>
+              <p id="resAiGenMode" class="text-[11px] text-[var(--text-muted)]"></p>
+              <p id="resAiGenNote" class="text-xs text-[var(--text-secondary)] leading-relaxed"></p>
+            </div>
+
+            <div id="resReverseImgCard" class="vf-card-subtle p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-sm font-semibold text-[var(--text-main)]">Origin &amp; Recycled Media Check</p>
+                <span id="resReverseImgBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold status-unverified"></span>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                <span id="resReverseImgDate"></span>
+                <span id="resReverseImgHash" class="font-code"></span>
+              </div>
+              <p id="resReverseImgNote" class="text-xs text-[var(--text-secondary)] leading-relaxed"></p>
+              <ul id="resReverseImgList" class="space-y-1 text-xs text-[var(--text-secondary)]"></ul>
+            </div>
+          </div>
+
           <!-- Structured Forensic Analysis -->
           <div class="pt-4 border-t border-[var(--card-border)] space-y-4">
             <h4 class="text-base font-semibold text-[var(--text-main)]">Forensic Analysis</h4>
@@ -722,6 +761,15 @@
               <p id="resImgAssessment" class="text-[var(--text-secondary)] mt-1"></p>
             </div>
           </div>
+        </div>
+
+        <!-- Fact-Check Organization Matches (Google Fact Check API) -->
+        <div id="resFactCheckSection" class="hidden space-y-2.5 pt-1">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-[var(--text-main)]">Fact-Check Organization Verdicts</h3>
+            <span id="resFactCheckCount" class="text-xs text-[var(--text-muted)]"></span>
+          </div>
+          <div id="resFactCheckList" class="space-y-2"></div>
         </div>
 
         <!-- C. Source Analysis -->

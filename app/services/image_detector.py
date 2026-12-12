@@ -24,12 +24,23 @@ except ImportError:
     JOBLIB_AVAILABLE = False
 
 try:
-    from PIL import Image, ImageChops, ExifTags
+    from PIL import Image, ImageChops, ImageFilter, ExifTags
     PIL_AVAILABLE = True
 except ImportError:
     PIL_AVAILABLE = False
 
 FEATURE_COLS = ["ela_mean", "ela_std", "ela_max", "high_error_ratio"]
+EXTENDED_FEATURE_COLS = [
+    "ela_mean",
+    "ela_std",
+    "ela_max",
+    "high_error_ratio",
+    "edge_mean",
+    "edge_std",
+    "sat_mean",
+    "sat_std",
+    "val_std",
+]
 HIGH_ERROR_THRESHOLD = 25.0
 
 SAFE_EXIF_TAGS = {
@@ -146,6 +157,13 @@ class ImageDetectorService:
                 with Image.open(buffer) as recompressed_img:
                     diff_img = ImageChops.difference(rgb_img, recompressed_img.convert("RGB"))
                     diff_arr = np.asarray(diff_img, dtype=np.float32)
+
+                # Additional edge & HSV statistics aligned with scripts/collect_ela_dataset.py
+                edges = rgb_img.convert("L").filter(ImageFilter.FIND_EDGES)
+                edge_arr = np.asarray(edges, dtype=np.float32)
+                hsv_arr = np.asarray(rgb_img.convert("HSV"), dtype=np.float32)
+                sat_channel = hsv_arr[:, :, 1] / 255.0
+                val_channel = hsv_arr[:, :, 2] / 255.0
         except Exception as exc:
             raise ValueError(f"Invalid or unreadable image bytes: {exc}") from exc
 
@@ -164,6 +182,11 @@ class ImageDetectorService:
             "ela_std": round(ela_std, 4),
             "ela_max": round(ela_max, 2),
             "high_error_ratio": round(high_error_ratio, 5),
+            "edge_mean": round(float(np.mean(edge_arr)), 4),
+            "edge_std": round(float(np.std(edge_arr)), 4),
+            "sat_mean": round(float(np.mean(sat_channel)), 4),
+            "sat_std": round(float(np.std(sat_channel)), 4),
+            "val_std": round(float(np.std(val_channel)), 4),
         }
 
         ela_png_bytes: Optional[bytes] = None
@@ -207,11 +230,24 @@ class ImageDetectorService:
             "note": "Baseline ELA forensic analysis; prior JPEG re-compression or format differences can influence error values.",
         }
 
+    def _resolve_model_feature_cols(self) -> List[str]:
+        """Selects 4-feature or 9-feature columns dynamically based on the loaded sklearn model."""
+        if self.model is not None:
+            if hasattr(self.model, "feature_names_in_"):
+                cols = [str(c) for c in self.model.feature_names_in_]
+                if cols:
+                    return cols
+            if hasattr(self.model, "n_features_in_"):
+                if int(self.model.n_features_in_) == len(EXTENDED_FEATURE_COLS):
+                    return list(EXTENDED_FEATURE_COLS)
+        return list(FEATURE_COLS)
+
     def _predict_with_ml(self, features: dict) -> dict:
         if not PANDAS_AVAILABLE or not NUMPY_AVAILABLE:
             return self._predict_with_heuristic(features)
 
-        row = pd.DataFrame([{col: float(features[col]) for col in FEATURE_COLS}])
+        cols = self._resolve_model_feature_cols()
+        row = pd.DataFrame([{col: float(features[col]) for col in cols}])
         pred = int(self.model.predict(row)[0])
 
         confidence = 75.0
@@ -220,12 +256,19 @@ class ImageDetectorService:
             confidence = round(float(np.max(probs)) * 100, 2)
 
         is_edited = pred == 1
+        uses_extended = len(cols) == len(EXTENDED_FEATURE_COLS)
+        mode_name = "ml_random_forest_extended" if uses_extended else "ml_logistic_regression"
+        note_text = (
+            "Classified using trained 9-feature ELA + Edge/HSV ML pipeline."
+            if uses_extended
+            else "Classified using trained ELA LogisticRegression pipeline."
+        )
         return {
             "verdict": "POTENTIALLY EDITED" if is_edited else "LIKELY AUTHENTIC",
-            "mode": "ml_logistic_regression",
+            "mode": mode_name,
             "confidence": confidence,
             "features": features,
-            "note": "Classified using trained ELA LogisticRegression pipeline.",
+            "note": note_text,
         }
 
     def predict(self, image_bytes: bytes, quality: Optional[int] = None) -> dict:

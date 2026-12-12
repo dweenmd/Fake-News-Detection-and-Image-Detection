@@ -8,11 +8,16 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.services.ai_image_detector import AIImageDetectorService
 from app.services.classifier import ClassifierService, detect_language
 from app.services.database import VerificationDatabase
+from app.services.fact_check import FactCheckService
 from app.services.image_detector import ImageDetectorService
+from app.services.llm_synthesizer import LLMSynthesizerService
 from app.services.retriever import RetrieverService
+from app.services.reverse_image import ReverseImageService
 from app.services.scraper import ScraperService
+from app.services.video_verifier import VideoKeyframeExtractor
 
 SENSATIONAL_EN_TRIGGERS = (
     "breaking", "secretly", "exposed", "shocking",
@@ -49,6 +54,10 @@ def _extract_publisher_name(match: Dict[str, Any]) -> str:
 
 
 def _classify_evidence_relationship(match: Dict[str, Any], claim_text: str) -> str:
+    explicit = match.get("explicit_relationship")
+    if explicit:
+        return str(explicit)
+
     sim = float(match.get("similarity_score", 0.0) or 0.0)
     combined_source = f"{match.get('title', '')} {match.get('snippet', '')}".lower()
     claim_lower = claim_text.lower()
@@ -87,11 +96,20 @@ class VerificationOrchestrator:
         retriever: Optional[RetrieverService] = None,
         image_detector: Optional[ImageDetectorService] = None,
         db: Optional[VerificationDatabase] = None,
+        ai_image_detector: Optional[AIImageDetectorService] = None,
+        reverse_image_service: Optional[ReverseImageService] = None,
+        fact_check_service: Optional[FactCheckService] = None,
+        llm_synthesizer: Optional[LLMSynthesizerService] = None,
     ):
         self.classifier = classifier or ClassifierService()
         self.retriever = retriever or RetrieverService()
         self.image_detector = image_detector or ImageDetectorService(quality=90)
         self.db = db or VerificationDatabase(settings.DATABASE_PATH)
+        self.ai_image_detector = ai_image_detector or AIImageDetectorService()
+        self.reverse_image_service = reverse_image_service or ReverseImageService(db=self.db)
+        self.fact_check_service = fact_check_service or FactCheckService()
+        self.llm_synthesizer = llm_synthesizer or LLMSynthesizerService()
+        self.video_extractor = VideoKeyframeExtractor()
         settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
     def _build_sources_and_overview(
@@ -302,8 +320,12 @@ class VerificationOrchestrator:
         explanations = self.classifier.explain_patterns(analysis_text, language=lang_code)
         matches_raw = self.retriever.find_matches(analysis_text, language=lang_code, top_k=3)
 
+        fact_check_claims = self.fact_check_service.search_claims(analysis_text, language=lang_code, max_results=4)
+        fc_matches = self.fact_check_service.to_evidence_matches(fact_check_claims)
+        combined_raw_matches = fc_matches + matches_raw
+
         analyzed_sources, supporting, contradicting, unverified_cnt = self._build_sources_and_overview(
-            matches_raw, analysis_text
+            combined_raw_matches, analysis_text
         )
 
         (
@@ -326,6 +348,17 @@ class VerificationOrchestrator:
             model_note=model_note,
         )
 
+        llm_note = self.llm_synthesizer.synthesize_explanation(
+            verification_type=verification_type,
+            language_code=lang_code,
+            verdict=verdict,
+            submitted_summary=display_title,
+            fact_check_claims=fact_check_claims,
+            sources=analyzed_sources,
+        )
+        if llm_note:
+            explanation_text = llm_note
+
         # Ensure Unverified detail count reflects missing corroboration accurately
         if len(analyzed_sources) == 0 and verdict in ("UNVERIFIED", "INCONCLUSIVE"):
             unverified_cnt = max(1, unverified_cnt)
@@ -339,11 +372,13 @@ class VerificationOrchestrator:
             if lang_code == "bn"
             else "ISOT Word TF-IDF + LogisticRegression"
         )
-        pipeline_desc = (
-            f"{model_name} + Hybrid Corpus/Live Retrieval"
-            if model_loaded
-            else "Heuristic Pattern + Hybrid Retrieval (ML Model Offline)"
-        )
+        pipeline_parts = [model_name if model_loaded else "Heuristic Pattern (ML Model Offline)"]
+        pipeline_parts.append("Hybrid Corpus/Live Retrieval")
+        if self.fact_check_service.is_configured:
+            pipeline_parts.append("Google Fact Check API")
+        if self.llm_synthesizer.is_configured:
+            pipeline_parts.append("Gemini Synthesis")
+        pipeline_desc = " + ".join(pipeline_parts)
 
         report = {
             "success": True,
@@ -366,6 +401,7 @@ class VerificationOrchestrator:
                 "unverified_details": unverified_cnt,
                 "sources": analyzed_sources,
             },
+            "fact_check_claims": fact_check_claims,
             "key_insights": explanations,
             "explanation": explanation_text,
             "technical": {
@@ -380,6 +416,7 @@ class VerificationOrchestrator:
             },
             "url_details": url_details,
             "image_forensics": None,
+            "video_forensics": None,
             "processing_time": processing_time,
             "created_at": created_at,
         }
@@ -480,12 +517,27 @@ class VerificationOrchestrator:
         filename: Optional[str],
         content_type: Optional[str],
         quality: int = 90,
+        claim_text: Optional[str] = None,
     ) -> Dict[str, Any]:
         t_start = time.perf_counter()
+        clean_claim = (claim_text or "").strip() or None
         analysis = self.image_detector.analyze_for_report(image_bytes=image_bytes, quality=quality)
+        ai_generation = self.ai_image_detector.analyze(image_bytes=image_bytes)
 
         verification_id = uuid.uuid4().hex[:12]
         created_at = _utc_now_iso()
+
+        reverse_image = self.reverse_image_service.analyze(
+            image_bytes=image_bytes,
+            claim_text=clean_claim,
+            exclude_verification_id=verification_id,
+        )
+
+        # Optional Fact-Check lookup if user also provided a caption/claim with the image
+        claim_lang = detect_language(clean_claim) if clean_claim else "en"
+        fact_check_claims: List[Dict[str, Any]] = []
+        if clean_claim:
+            fact_check_claims = self.fact_check_service.search_claims(clean_claim, language=claim_lang, max_results=3)
 
         # Persist uploaded original image & generated ELA visualization safely on filesystem
         fmt_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif"}
@@ -505,31 +557,110 @@ class VerificationOrchestrator:
             ela_filename = None
 
         anomaly_flagged = bool(analysis["anomaly_flagged"])
-        conf_pct = float(analysis.get("confidence", 50.0))
+        ai_label = str(ai_generation.get("label") or "UNCERTAIN")
+        recycled_suspected = bool(reverse_image.get("recycled_media_suspected"))
+
+        # Synthesize honest multimodal image verdict prioritizing strong forensic findings
+        if ai_label == "AI_GENERATED":
+            verdict = "FALSE"
+            predicted_class = "ai_generated"
+            conf_pct = float(ai_generation.get("confidence") or ai_generation.get("ai_probability") or 85.0)
+            status_label = "AI-Generated Image Detected"
+            summary = "Generative AI signatures or deep-learning classifiers indicate this image is AI-generated rather than a real photograph."
+        elif recycled_suspected:
+            verdict = "MISLEADING"
+            predicted_class = "recycled_out_of_context"
+            conf_pct = 82.0
+            status_label = "Old / Recycled Media Suspected"
+            summary = reverse_image.get("context_mismatch_warning") or (
+                "Earlier web or archive appearances suggest this image may be recycled or presented out of context."
+            )
+        elif anomaly_flagged:
+            verdict = "INCONCLUSIVE"
+            predicted_class = "anomaly_detected"
+            conf_pct = float(analysis.get("confidence", 50.0))
+            status_label = analysis["review_badge"]
+            summary = "Localized JPEG compression discrepancy detected; visual inspection required."
+        else:
+            verdict = "SUPPORTED"
+            predicted_class = "uniform_spectrum"
+            conf_pct = float(analysis.get("confidence", 50.0))
+            status_label = analysis["review_badge"]
+            summary = "No strong AI-generation marker, recycled-media match, or concentrated ELA tampering anomaly was flagged."
+
         conf_norm = round(conf_pct / 100.0, 4)
 
-        verdict = "INCONCLUSIVE" if anomaly_flagged else "SUPPORTED"
-        predicted_class = "anomaly_detected" if anomaly_flagged else "uniform_spectrum"
-        status_label = analysis["review_badge"]
-        summary = (
-            "Localized JPEG compression discrepancy detected; visual inspection required."
-            if anomaly_flagged
-            else "No concentrated JPEG error-level compression discrepancy flagged."
+        # Build evidence sources from reverse image matches + fact-check claims
+        evidence_raw: List[Dict[str, Any]] = []
+        if fact_check_claims:
+            evidence_raw.extend(self.fact_check_service.to_evidence_matches(fact_check_claims))
+        for wm in reverse_image.get("web_matches") or []:
+            evidence_raw.append({
+                "source_type": "reverse_image_search",
+                "source_label": wm.get("source") or "Reverse Image Search",
+                "title": wm.get("title") or "Earlier Web Appearance",
+                "subject": "Fact-Check Visual Match" if wm.get("is_fact_check") else "Earlier Visual Appearance",
+                "date": wm.get("date") or "Unknown Date",
+                "similarity_score": float(wm.get("similarity") or 0.8),
+                "snippet": f"Visual match found on {wm.get('domain') or 'web'} ({wm.get('match_type', 'visual_match')}).",
+                "url": wm.get("url"),
+                "explicit_relationship": "Contradicts Claim" if (wm.get("is_fact_check") or recycled_suspected) else "Related Information",
+            })
+
+        analyzed_sources, supporting, contradicting, unverified_cnt = self._build_sources_and_overview(
+            evidence_raw, clean_claim or (filename or "")
         )
+        if not analyzed_sources and (anomaly_flagged or ai_label == "AI_GENERATED" or recycled_suspected):
+            unverified_cnt = max(1, unverified_cnt)
+
+        # Assemble combined forensic explanation
+        context_assessment = reverse_image.get("context_mismatch_warning") or (
+            f"Earliest detected appearance: {reverse_image['earliest_date']}."
+            if reverse_image.get("earliest_date")
+            else "No earlier web appearance date confirmed."
+        )
+
+        explanation_parts = [analysis["forensic_assessment"]]
+        if ai_generation.get("note"):
+            explanation_parts.append(f"AI-Generation Check: {ai_generation['note']}")
+        if reverse_image.get("context_mismatch_warning"):
+            explanation_parts.append(f"Context/Origin Check: {reverse_image['context_mismatch_warning']}")
+        explanation_text = " ".join(explanation_parts)
+
+        llm_note = self.llm_synthesizer.synthesize_explanation(
+            verification_type="image",
+            language_code=claim_lang,
+            verdict=verdict,
+            submitted_summary=clean_claim or (filename or "Uploaded Image"),
+            fact_check_claims=fact_check_claims,
+            sources=analyzed_sources,
+            ai_generation=ai_generation,
+            reverse_image=reverse_image,
+        )
+        if llm_note:
+            explanation_text = llm_note
 
         features = analysis["features"]
         dimensions = f"{features['width']} x {features['height']} px"
         mode_name = str(analysis.get("mode", "heuristic_baseline"))
         model_label = (
-            "ELA LogisticRegression Pipeline"
-            if mode_name == "ml_logistic_regression"
-            else "ELA Heuristic Baseline"
+            "ELA + Edge/HSV RandomForest Pipeline"
+            if mode_name == "ml_random_forest_extended"
+            else ("ELA LogisticRegression Pipeline" if mode_name == "ml_logistic_regression" else "ELA Heuristic Baseline")
         )
         processing_time = round(time.perf_counter() - t_start, 3)
+
+        key_insights = list(analysis["detected_anomalies"]) + list(analysis["manipulation_indicators"])
+        for sig in ai_generation.get("metadata_signals") or []:
+            if sig not in key_insights:
+                key_insights.append(sig)
+        if reverse_image.get("context_mismatch_warning"):
+            key_insights.insert(0, reverse_image["context_mismatch_warning"])
 
         image_forensics_payload = {
             "filename": filename or "uploaded_image",
             "content_type": content_type or f"image/{fmt_upper.lower()}",
+            "claim_text": clean_claim,
             "original_image_url": f"/api/uploads/{orig_filename}",
             "ela_image_url": f"/api/uploads/{ela_filename}" if ela_filename else None,
             "dimensions": dimensions,
@@ -537,24 +668,33 @@ class VerificationOrchestrator:
             "height": features["height"],
             "format": features["format"],
             "quality": features["quality"],
+            "perceptual_hash": reverse_image.get("perceptual_hash"),
             "metadata": analysis["metadata"],
             "ela_metrics": {
                 "ela_mean": features["ela_mean"],
                 "ela_std": features["ela_std"],
                 "ela_max": features["ela_max"],
                 "high_error_ratio": features["high_error_ratio"],
+                "edge_mean": features.get("edge_mean"),
+                "edge_std": features.get("edge_std"),
+                "sat_mean": features.get("sat_mean"),
+                "sat_std": features.get("sat_std"),
+                "val_std": features.get("val_std"),
             },
+            "ai_generation": ai_generation,
+            "reverse_image": reverse_image,
+            "context_assessment": context_assessment,
             "detected_anomalies": analysis["detected_anomalies"],
             "manipulation_indicators": analysis["manipulation_indicators"],
             "forensic_assessment": analysis["forensic_assessment"],
-            "review_badge": analysis["review_badge"],
+            "review_badge": status_label,
         }
 
         report = {
             "success": True,
             "verification_id": verification_id,
             "verification_type": "image",
-            "submitted_content": filename or "Uploaded Image",
+            "submitted_content": clean_claim or (filename or "Uploaded Image"),
             "result": {
                 "verdict": verdict,
                 "predicted_class": predicted_class,
@@ -566,25 +706,27 @@ class VerificationOrchestrator:
             "language": features["format"],
             "language_code": "img",
             "evidence": {
-                "supporting_sources": 0,
-                "contradicting_sources": 0,
-                "unverified_details": 1 if anomaly_flagged else 0,
-                "sources": [],
+                "supporting_sources": supporting,
+                "contradicting_sources": contradicting,
+                "unverified_details": unverified_cnt,
+                "sources": analyzed_sources,
             },
-            "key_insights": analysis["detected_anomalies"] + analysis["manipulation_indicators"],
-            "explanation": analysis["forensic_assessment"],
+            "fact_check_claims": fact_check_claims,
+            "key_insights": key_insights,
+            "explanation": explanation_text,
             "technical": {
-                "model_name": model_label,
+                "model_name": f"{model_label} + {ai_generation.get('model_name') or 'AI Inspector'}",
                 "predicted_class": predicted_class,
                 "confidence": conf_pct,
                 "detected_language": f"Image ({features['format']})",
                 "processing_time": processing_time,
-                "pipeline": f"Pillow ImageChops ELA (Q={features['quality']}) + {model_label}",
-                "model_loaded": self.image_detector.model is not None,
-                "corpus_indexed": False,
+                "pipeline": f"ELA (Q={features['quality']}) + AI Detector ({ai_generation.get('detector_mode')}) + {reverse_image.get('provider')}",
+                "model_loaded": self.image_detector.model is not None or self.ai_image_detector.is_hf_available,
+                "corpus_indexed": bool(reverse_image.get("perceptual_hash")),
             },
             "url_details": None,
             "image_forensics": image_forensics_payload,
+            "video_forensics": None,
             "processing_time": processing_time,
             "created_at": created_at,
         }
@@ -592,8 +734,8 @@ class VerificationOrchestrator:
         self.db.save_verification(
             verification_id=verification_id,
             verification_type="image",
-            title=(filename or "Uploaded Image")[:160],
-            submitted_input=(filename or "Uploaded Image")[:255],
+            title=(clean_claim or filename or "Uploaded Image")[:160],
+            submitted_input=(clean_claim or filename or "Uploaded Image")[:255],
             verdict=verdict,
             predicted_class=predicted_class,
             confidence=conf_pct,
@@ -603,6 +745,200 @@ class VerificationOrchestrator:
             report=report,
             original_image_file=orig_filename,
             ela_image_file=ela_filename,
+        )
+
+        if reverse_image.get("perceptual_hash"):
+            self.db.save_media_hash(
+                verification_id=verification_id,
+                perceptual_hash=reverse_image["perceptual_hash"],
+                filename=filename or orig_filename,
+                claim_text=clean_claim,
+                verdict=verdict,
+                created_at=created_at,
+            )
+
+        return report
+
+    def verify_video(
+        self,
+        video_bytes: bytes,
+        filename: Optional[str],
+        content_type: Optional[str],
+        claim_text: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        t_start = time.perf_counter()
+        clean_claim = (claim_text or "").strip() or None
+        suffix = Path(filename or "clip.mp4").suffix.lower() or ".mp4"
+        duration, keyframes = self.video_extractor.extract_keyframes(video_bytes, suffix=suffix)
+
+        verification_id = uuid.uuid4().hex[:12]
+        created_at = _utc_now_iso()
+        settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+        frame_reports: List[Dict[str, Any]] = []
+        ai_probs: List[float] = []
+        earliest_dates: List[str] = []
+        recycled_suspected = False
+        context_warning: Optional[str] = None
+        first_frame_file: Optional[str] = None
+        evidence_raw: List[Dict[str, Any]] = []
+
+        for idx, (frame_idx, ts, frame_jpg) in enumerate(keyframes):
+            frame_filename = f"{verification_id}_frame_{idx}.jpg"
+            (settings.UPLOADS_DIR / frame_filename).write_bytes(frame_jpg)
+            if first_frame_file is None:
+                first_frame_file = frame_filename
+
+            ela_res = self.image_detector.predict(frame_jpg)
+            ela_anomaly = "EDITED" in str(ela_res.get("verdict", "")).upper()
+            ai_res = self.ai_image_detector.analyze(frame_jpg)
+            rev_res = self.reverse_image_service.analyze(
+                frame_jpg,
+                claim_text=clean_claim,
+                exclude_verification_id=verification_id,
+            )
+
+            if ai_res.get("ai_probability") is not None:
+                ai_probs.append(float(ai_res["ai_probability"]))
+            if rev_res.get("earliest_date"):
+                earliest_dates.append(str(rev_res["earliest_date"]))
+            if rev_res.get("recycled_media_suspected"):
+                recycled_suspected = True
+                if not context_warning and rev_res.get("context_mismatch_warning"):
+                    context_warning = rev_res["context_mismatch_warning"]
+
+            for wm in (rev_res.get("web_matches") or [])[:3]:
+                evidence_raw.append({
+                    "source_type": "reverse_image_search",
+                    "source_label": f"Video Frame #{idx + 1} ({wm.get('source') or 'Reverse Search'})",
+                    "title": wm.get("title") or "Matched Video Frame",
+                    "subject": "Fact-Check Visual Match" if wm.get("is_fact_check") else "Earlier Video Appearance",
+                    "date": wm.get("date") or "Unknown Date",
+                    "similarity_score": float(wm.get("similarity") or 0.8),
+                    "snippet": f"Frame at {ts}s matched on {wm.get('domain') or 'web'}.",
+                    "url": wm.get("url"),
+                    "explicit_relationship": "Contradicts Claim" if (wm.get("is_fact_check") or recycled_suspected) else "Related Information",
+                })
+
+            frame_reports.append({
+                "frame_index": frame_idx,
+                "timestamp_seconds": ts,
+                "frame_image_url": f"/api/uploads/{frame_filename}",
+                "ai_generation": ai_res,
+                "reverse_image": rev_res,
+                "ela_anomaly": ela_anomaly,
+            })
+
+        claim_lang = detect_language(clean_claim) if clean_claim else "en"
+        fact_check_claims: List[Dict[str, Any]] = []
+        if clean_claim:
+            fact_check_claims = self.fact_check_service.search_claims(clean_claim, language=claim_lang, max_results=3)
+            evidence_raw = self.fact_check_service.to_evidence_matches(fact_check_claims) + evidence_raw
+
+        analyzed_sources, supporting, contradicting, unverified_cnt = self._build_sources_and_overview(
+            evidence_raw, clean_claim or (filename or "")
+        )
+
+        agg_ai_prob = round(sum(ai_probs) / len(ai_probs), 2) if ai_probs else None
+        earliest_date = sorted(earliest_dates)[0] if earliest_dates else None
+
+        if agg_ai_prob is not None and agg_ai_prob >= 65.0:
+            verdict = "FALSE"
+            predicted_class = "ai_generated_video"
+            conf_pct = agg_ai_prob
+            status_label = "AI-Generated Video Suspected"
+            summary = f"Extracted video key-frames show high AI-generation probability ({agg_ai_prob}%)."
+        elif recycled_suspected:
+            verdict = "MISLEADING"
+            predicted_class = "recycled_old_video"
+            conf_pct = 82.0
+            status_label = "Old / Recycled Video Suspected"
+            summary = context_warning or "Key-frames match earlier web appearances, indicating an older/recycled video."
+        else:
+            verdict = "INCONCLUSIVE"
+            predicted_class = "video_keyframes_checked"
+            conf_pct = 55.0
+            status_label = "Key-Frames Inspected"
+            summary = f"Analyzed {len(frame_reports)} key-frame(s); no conclusive AI-generation or earlier recycled match flagged."
+
+        conf_norm = round(conf_pct / 100.0, 4)
+        processing_time = round(time.perf_counter() - t_start, 3)
+
+        forensic_assessment = (
+            f"Extracted and analyzed {len(frame_reports)} key-frame(s)"
+            + (f" from {duration}s clip." if duration else ".")
+            + (f" Earliest detected web appearance: {earliest_date}." if earliest_date else "")
+        )
+
+        video_payload = {
+            "filename": filename or "uploaded_video.mp4",
+            "content_type": content_type or "video/mp4",
+            "duration_seconds": duration,
+            "frame_count_analyzed": len(frame_reports),
+            "claim_text": clean_claim,
+            "aggregated_ai_probability": agg_ai_prob,
+            "earliest_web_date": earliest_date,
+            "recycled_media_suspected": recycled_suspected,
+            "context_mismatch_warning": context_warning,
+            "frames": frame_reports,
+            "forensic_assessment": forensic_assessment,
+            "review_badge": status_label,
+        }
+
+        report = {
+            "success": True,
+            "verification_id": verification_id,
+            "verification_type": "video",
+            "submitted_content": clean_claim or (filename or "Uploaded Video"),
+            "result": {
+                "verdict": verdict,
+                "predicted_class": predicted_class,
+                "confidence": conf_norm,
+                "confidence_percent": conf_pct,
+                "status_label": status_label,
+                "summary": summary,
+            },
+            "language": "VIDEO",
+            "language_code": "vid",
+            "evidence": {
+                "supporting_sources": supporting,
+                "contradicting_sources": contradicting,
+                "unverified_details": max(1, unverified_cnt) if not analyzed_sources else unverified_cnt,
+                "sources": analyzed_sources,
+            },
+            "fact_check_claims": fact_check_claims,
+            "key_insights": [forensic_assessment] + ([context_warning] if context_warning else []),
+            "explanation": summary,
+            "technical": {
+                "model_name": "OpenCV Key-Frame Forensics + AI/Reverse Image Pipeline",
+                "predicted_class": predicted_class,
+                "confidence": conf_pct,
+                "detected_language": "Video",
+                "processing_time": processing_time,
+                "pipeline": f"Key-Frame Extraction ({len(frame_reports)} frames) + AI Inspector + {self.reverse_image_service.is_live_search_configured and 'Live' or 'Local'} Reverse Search",
+                "model_loaded": self.video_extractor.is_available,
+                "corpus_indexed": True,
+            },
+            "url_details": None,
+            "image_forensics": None,
+            "video_forensics": video_payload,
+            "processing_time": processing_time,
+            "created_at": created_at,
+        }
+
+        self.db.save_verification(
+            verification_id=verification_id,
+            verification_type="video",
+            title=(clean_claim or filename or "Uploaded Video")[:160],
+            submitted_input=(clean_claim or filename or "Uploaded Video")[:255],
+            verdict=verdict,
+            predicted_class=predicted_class,
+            confidence=conf_pct,
+            language="VIDEO",
+            processing_time=processing_time,
+            created_at=created_at,
+            report=report,
+            original_image_file=first_frame_file,
         )
 
         return report
@@ -619,6 +955,13 @@ class VerificationOrchestrator:
                     fpath.unlink()
             except Exception:
                 pass
+        # Also remove any extracted video keyframe files for this verification
+        for extra in settings.UPLOADS_DIR.glob(f"{Path(verification_id).name}_frame_*.jpg"):
+            try:
+                if extra.is_file():
+                    extra.unlink()
+            except Exception:
+                pass
         return True
 
     def clear_history_and_files(self) -> None:
@@ -629,5 +972,11 @@ class VerificationOrchestrator:
             try:
                 if fpath.is_file():
                     fpath.unlink()
+            except Exception:
+                pass
+        for extra in settings.UPLOADS_DIR.glob("*_frame_*.jpg"):
+            try:
+                if extra.is_file():
+                    extra.unlink()
             except Exception:
                 pass

@@ -130,9 +130,78 @@ class UrlArticleDetails(BaseModel):
     word_count: int = 0
 
 
+class AIGenerationAnalysis(BaseModel):
+    label: str = Field(..., description="'AI_GENERATED', 'LIKELY_REAL', or 'UNCERTAIN'")
+    ai_probability: Optional[float] = Field(None, description="0.0 to 100.0 probability that the image is AI-generated")
+    real_probability: Optional[float] = Field(None, description="0.0 to 100.0 probability that the image is authentic")
+    confidence: Optional[float] = Field(None, description="0.0 to 100.0 confidence of the AI-generation assessment")
+    detector_mode: str = Field(..., description="Active detector backend (e.g., 'huggingface_vit', 'metadata_signature', 'heuristic_fallback')")
+    model_name: Optional[str] = None
+    metadata_signals: List[str] = Field(default_factory=list)
+    note: Optional[str] = None
+
+
+class ReverseImageMatch(BaseModel):
+    title: str
+    url: Optional[str] = None
+    domain: Optional[str] = None
+    date: Optional[str] = None
+    source: str = "web"
+    is_fact_check: bool = False
+    match_type: str = "visual_match"
+    similarity: Optional[float] = None
+
+
+class ReverseImageAnalysis(BaseModel):
+    status: str = Field(..., description="'matches_found', 'no_matches', or 'not_configured'")
+    provider: str = Field(..., description="Active reverse image search provider(s)")
+    perceptual_hash: Optional[str] = None
+    local_duplicates: List[Dict[str, Any]] = Field(default_factory=list)
+    web_matches: List[ReverseImageMatch] = Field(default_factory=list)
+    earliest_date: Optional[str] = None
+    recycled_media_suspected: bool = False
+    context_mismatch_warning: Optional[str] = None
+    note: Optional[str] = None
+
+
+class FactCheckClaimItem(BaseModel):
+    claim_text: str
+    claimant: Optional[str] = None
+    publisher: str
+    rating: str
+    url: Optional[str] = None
+    review_date: Optional[str] = None
+    language: Optional[str] = None
+
+
+class VideoFrameReport(BaseModel):
+    frame_index: int
+    timestamp_seconds: float
+    frame_image_url: Optional[str] = None
+    ai_generation: Optional[AIGenerationAnalysis] = None
+    reverse_image: Optional[ReverseImageAnalysis] = None
+    ela_anomaly: bool = False
+
+
+class VideoForensicsDetails(BaseModel):
+    filename: Optional[str] = None
+    content_type: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    frame_count_analyzed: int = 0
+    claim_text: Optional[str] = None
+    aggregated_ai_probability: Optional[float] = None
+    earliest_web_date: Optional[str] = None
+    recycled_media_suspected: bool = False
+    context_mismatch_warning: Optional[str] = None
+    frames: List[VideoFrameReport] = Field(default_factory=list)
+    forensic_assessment: str
+    review_badge: str
+
+
 class ImageForensicsDetails(BaseModel):
     filename: Optional[str] = None
     content_type: Optional[str] = None
+    claim_text: Optional[str] = None
     original_image_url: Optional[str] = None
     ela_image_url: Optional[str] = None
     dimensions: str
@@ -140,8 +209,12 @@ class ImageForensicsDetails(BaseModel):
     height: int
     format: str
     quality: int
+    perceptual_hash: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
     ela_metrics: Dict[str, Any] = Field(default_factory=dict)
+    ai_generation: Optional[AIGenerationAnalysis] = None
+    reverse_image: Optional[ReverseImageAnalysis] = None
+    context_assessment: Optional[str] = None
     detected_anomalies: List[str] = Field(default_factory=list)
     manipulation_indicators: List[str] = Field(default_factory=list)
     forensic_assessment: str
@@ -157,11 +230,13 @@ class VerifyResponse(BaseModel):
     language: str
     language_code: str
     evidence: EvidenceOverview
+    fact_check_claims: List[FactCheckClaimItem] = Field(default_factory=list)
     key_insights: List[str] = Field(default_factory=list)
     explanation: str
     technical: TechnicalDetails
     url_details: Optional[UrlArticleDetails] = None
     image_forensics: Optional[ImageForensicsDetails] = None
+    video_forensics: Optional[VideoForensicsDetails] = None
     processing_time: float
     created_at: str
 

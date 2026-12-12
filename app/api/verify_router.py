@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 import re
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.core.config import settings
@@ -13,11 +13,15 @@ from app.schemas.news import (
     VerifyUrlRequest,
 )
 from app.services.container import (
+    get_ai_image_detector,
     get_classifier,
     get_database,
+    get_fact_check_service,
     get_image_detector,
+    get_llm_synthesizer,
     get_orchestrator,
     get_retriever,
+    get_reverse_image_service,
 )
 from app.services.verifier import VerificationOrchestrator
 
@@ -29,6 +33,13 @@ ALLOWED_IMAGE_TYPES = {
     "image/png",
     "image/webp",
     "image/avif",
+}
+ALLOWED_VIDEO_TYPES = {
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+    "video/x-msvideo",
+    "video/x-matroska",
 }
 ALLOWED_UPLOAD_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".avif"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -87,6 +98,7 @@ def verify_url(
 @router.post("/verify/image", response_model=VerifyResponse, tags=["Verification API"])
 async def verify_image(
     file: UploadFile = File(...),
+    claim_text: Optional[str] = Form(default=None),
     quality: int = Query(default=90, ge=50, le=98),
     orchestrator: VerificationOrchestrator = Depends(get_orchestrator),
 ):
@@ -97,11 +109,46 @@ async def verify_image(
             filename=file.filename,
             content_type=file.content_type,
             quality=quality,
+            claim_text=claim_text,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to analyze uploaded image.")
+
+
+@router.post("/verify/video", response_model=VerifyResponse, tags=["Verification API"])
+async def verify_video(
+    file: UploadFile = File(...),
+    claim_text: Optional[str] = Form(default=None),
+    orchestrator: VerificationOrchestrator = Depends(get_orchestrator),
+):
+    if file.content_type and file.content_type.lower() not in ALLOWED_VIDEO_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video type '{file.content_type}'. Allowed: MP4, WebM, MOV, AVI, MKV.",
+        )
+
+    video_bytes = await file.read()
+    if not video_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
+    if len(video_bytes) > settings.MAX_VIDEO_BYTES:
+        limit_mb = round(settings.MAX_VIDEO_BYTES / (1024 * 1024), 1)
+        raise HTTPException(status_code=413, detail=f"Video exceeds the {limit_mb} MB limit.")
+
+    try:
+        return orchestrator.verify_video(
+            video_bytes=video_bytes,
+            filename=file.filename,
+            content_type=file.content_type,
+            claim_text=claim_text,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to analyze uploaded video.")
 
 
 @router.get("/history", response_model=HistoryListResponse, tags=["Verification History"])
@@ -173,6 +220,10 @@ def get_system_about():
     classifier = get_classifier()
     retriever = get_retriever()
     image_detector = get_image_detector()
+    ai_image_detector = get_ai_image_detector()
+    reverse_image = get_reverse_image_service()
+    fact_check = get_fact_check_service()
+    llm = get_llm_synthesizer()
     db = get_database()
 
     history_summary = db.list_verifications(page=1, page_size=1)
@@ -195,22 +246,31 @@ def get_system_about():
                 "loaded": classifier.is_bangla_ready,
             },
             "image_forensics": {
-                "architecture": "Error Level Analysis (JPEG Q=90 diff) + StandardScaler + LogisticRegression / Heuristic",
+                "architecture": "Error Level Analysis (JPEG Q=90 diff) + Edge/HSV Features + ML / Heuristic",
                 "loaded": image_detector.model is not None,
-                "active_mode": "ml_logistic_regression" if image_detector.model is not None else "heuristic_baseline",
+                "active_mode": "ml_model" if image_detector.model is not None else "heuristic_baseline",
+            },
+            "ai_image_detector": {
+                "architecture": f"EXIF/PNG/C2PA Signature Inspector + Optional ViT ({ai_image_detector.hf_model_name})",
+                "hf_vit_enabled": ai_image_detector.is_hf_available,
             },
         },
         "retrieval": {
             "english_indexed_articles": en_count,
             "bangla_indexed_articles": bn_count,
             "web_fallback": "DuckDuckGo Live Search + SSRF-Guarded Trafilatura Scraper",
+            "google_fact_check_api": fact_check.is_configured,
+            "reverse_image_live_search": reverse_image.is_live_search_configured,
+            "local_perceptual_hash_memory": True,
+            "gemini_evidence_synthesis": llm.is_configured,
         },
         "storage": {
-            "engine": "SQLite (verifact.db) + local uploads directory",
+            "engine": "SQLite (verifact.db) + local uploads directory + perceptual hash index",
             "total_saved_verifications": history_summary["total"],
         },
         "technologies": [
             "FastAPI", "Pydantic", "Scikit-Learn", "Pandas", "NumPy",
-            "Pillow (PIL)", "Trafilatura", "DuckDuckGo Search", "SQLite", "Tailwind CSS"
+            "Pillow (PIL)", "Trafilatura", "DuckDuckGo Search", "Google Fact Check API",
+            "Reverse Image Search / dHash", "C2PA / AI Forensics", "SQLite", "Tailwind CSS"
         ],
     }

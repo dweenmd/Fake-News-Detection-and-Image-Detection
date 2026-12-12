@@ -125,9 +125,12 @@
       );
     },
 
-    verifyImage(file, quality = 90) {
+    verifyImage(file, quality = 90, claimText = "") {
       const formData = new FormData();
       formData.append("file", file);
+      if (claimText && String(claimText).trim()) {
+        formData.append("claim_text", String(claimText).trim());
+      }
       const q = Math.max(50, Math.min(98, Number(quality) || 90));
       return requestJson(
         `/api/verify/image?quality=${q}`,
@@ -136,6 +139,22 @@
           body: formData,
         },
         45000
+      );
+    },
+
+    verifyVideo(file, claimText = "") {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (claimText && String(claimText).trim()) {
+        formData.append("claim_text", String(claimText).trim());
+      }
+      return requestJson(
+        "/api/verify/video",
+        {
+          method: "POST",
+          body: formData,
+        },
+        60000
       );
     },
 

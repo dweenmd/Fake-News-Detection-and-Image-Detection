@@ -2,14 +2,20 @@ import os
 from pathlib import Path
 from typing import List
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 # Base directory of the repository
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 class Settings:
     # Project Info
     PROJECT_NAME: str = os.getenv("PROJECT_NAME", "VeriFact AI")
-    VERSION: str = os.getenv("VERSION", "2.1.0")
-    DESCRIPTION: str = "Enterprise Bilingual (English & Bangla) Fake News Detection & Fact Verification Platform"
+    VERSION: str = os.getenv("VERSION", "2.2.0")
+    DESCRIPTION: str = "Enterprise Bilingual (English & Bangla) Fake News Detection, AI Image Forensics & Fact Verification Platform"
     API_V1_STR: str = "/api/v1"
     
     # Server Settings
@@ -53,5 +59,21 @@ class Settings:
     BN_SIMILARITY_THRESHOLD: float = 0.18
     LIVE_SEARCH_FALLBACK_THRESHOLD: float = 0.25
     DEFAULT_TOP_K: int = 2
+
+    # External Fact-Check, Reverse Image & LLM API Keys (all optional with graceful fallback)
+    GOOGLE_FACTCHECK_API_KEY: str = os.getenv("GOOGLE_FACTCHECK_API_KEY", "").strip()
+    SERPAPI_KEY: str = os.getenv("SERPAPI_KEY", "").strip()
+    GOOGLE_VISION_API_KEY: str = os.getenv("GOOGLE_VISION_API_KEY", "").strip()
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+    # Deep Learning AI-Image Detector Settings
+    ENABLE_HF_AI_IMAGE_DETECTOR: bool = os.getenv("ENABLE_HF_AI_IMAGE_DETECTOR", "false").lower() == "true"
+    HF_AI_IMAGE_MODEL: str = os.getenv("HF_AI_IMAGE_MODEL", "umm-maybe/AI-image-detector").strip()
+
+    # Media Upload & Perceptual Hash Limits
+    PHASH_HAMMING_THRESHOLD: int = int(os.getenv("PHASH_HAMMING_THRESHOLD", "10"))
+    MAX_VIDEO_BYTES: int = int(os.getenv("MAX_VIDEO_BYTES", str(25 * 1024 * 1024)))
+    VIDEO_MAX_KEYFRAMES: int = int(os.getenv("VIDEO_MAX_KEYFRAMES", "4"))
 
 settings = Settings()
