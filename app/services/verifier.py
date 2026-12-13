@@ -225,37 +225,37 @@ class VerificationOrchestrator:
                     conf_norm,
                     conf_pct,
                     "Conflicting Signals Detected",
-                    "Linguistic pattern matches authentic prose, but retrieved references flag factual contradictions.",
-                    f"The classifier scored the text as likely real ({conf_pct}%), yet {contradicting} retrieved source(s) indicate contradictions or debunking coverage.",
+                    "Writing style looks authentic, but retrieved fact-checks or sources contradict the claim.",
+                    f"The ML classifier scored the text as likely real ({conf_pct}%), yet {contradicting} retrieved source(s) indicate contradictions or debunking coverage.",
                 )
-            if conf_pct >= 70.0 and supporting >= 1:
+            if supporting >= 1 and conf_pct >= 55.0:
                 return (
                     "SUPPORTED",
                     predicted_class,
                     conf_norm,
                     conf_pct,
-                    "Supported by Model & Evidence",
-                    "Both the trained ML classifier and retrieved reference sources support this claim.",
-                    f"The bilingual ML pipeline classified this material as authentic ({conf_pct}% confidence) alongside {supporting} corroborating source(s).",
+                    "Supported by Model & Sources",
+                    "Both the trained ML classifier and retrieved news/archive sources support this claim.",
+                    f"The bilingual ML pipeline classified this content as authentic ({conf_pct}% confidence) alongside {supporting} corroborating source(s).",
                 )
-            if has_sensational_cues or conf_pct < 62.0:
+            if conf_pct >= 65.0 and not has_sensational_cues:
                 return (
-                    "INCONCLUSIVE",
+                    "SUPPORTED",
                     predicted_class,
                     conf_norm,
                     conf_pct,
-                    "Inconclusive Signal",
-                    "Model confidence is moderate or stylistic exaggeration cues are present without strong source consensus.",
-                    f"The classifier leaned authentic ({conf_pct}%), but confidence is below the strict verification threshold or contains sensationalist wording.",
+                    "Likely Real (ML Classifier)",
+                    "Writing pattern and lexical features strongly align with authentic journalism.",
+                    f"The trained ML classifier predicted Authentic/Real at {conf_pct}% confidence with no contradicting sources found.",
                 )
             return (
-                "INCONCLUSIVE",
+                "UNVERIFIED",
                 predicted_class,
                 conf_norm,
                 conf_pct,
-                "AI Pattern Authentic • Uncorroborated",
-                "Writing pattern resembles legitimate journalism, though no matching external reference was retrieved.",
-                f"Model classification leaned Real ({conf_pct}% confidence), but no external corroborating report was matched in the local corpus or search fallback.",
+                "Low Confidence • Uncorroborated",
+                "Model confidence is borderline or sensationalist wording is present without corroborating sources.",
+                f"The classifier leaned authentic ({conf_pct}%), which is below the decisive confidence threshold without matching external sources.",
             )
 
         # Model predicted Fake
@@ -269,7 +269,7 @@ class VerificationOrchestrator:
                 "Language matches misinformation indicators despite overlap with some published reports.",
                 f"The ML classifier flagged fake/misleading linguistic markers ({conf_pct}% confidence), even though {supporting} source(s) share topical overlap.",
             )
-        if conf_pct >= 68.0:
+        if conf_pct >= 60.0:
             return (
                 "FALSE",
                 predicted_class,
@@ -280,13 +280,13 @@ class VerificationOrchestrator:
                 f"The trained ML pipeline flagged misinformation patterns at {conf_pct}% confidence and no verifying sources corroborated the claim.",
             )
         return (
-            "INCONCLUSIVE",
+            "UNVERIFIED",
             predicted_class,
             conf_norm,
             conf_pct,
             "Borderline Suspicious Pattern",
             "Low-confidence anomaly detected without conclusive external verification.",
-            f"Classifier leaned toward misinformation signals ({conf_pct}%), though confidence remains moderate.",
+            f"Classifier leaned toward misinformation signals ({conf_pct}%), though confidence remains borderline.",
         )
 
     def _finalize_text_or_url_report(
@@ -564,6 +564,11 @@ class VerificationOrchestrator:
         anomaly_flagged = bool(analysis["anomaly_flagged"])
         ai_label = str(ai_generation.get("label") or "UNCERTAIN")
         recycled_suspected = bool(reverse_image.get("recycled_media_suspected"))
+        feats = analysis["features"]
+        strong_ela_tampering = (
+            float(feats.get("ela_mean", 0.0)) >= 3.5
+            or float(feats.get("high_error_ratio", 0.0)) >= 0.05
+        )
 
         # Synthesize honest multimodal image verdict prioritizing strong forensic findings
         if ai_label == "AI_GENERATED":
@@ -571,7 +576,7 @@ class VerificationOrchestrator:
             predicted_class = "ai_generated"
             conf_pct = float(ai_generation.get("confidence") or ai_generation.get("ai_probability") or 85.0)
             status_label = "AI-Generated Image Detected"
-            summary = "Generative AI signatures or deep-learning classifiers indicate this image is AI-generated rather than a real photograph."
+            summary = "Generative AI signatures or Vision Transformer classification indicate this image is AI-generated rather than a real photograph."
         elif recycled_suspected:
             verdict = "MISLEADING"
             predicted_class = "recycled_out_of_context"
@@ -580,16 +585,28 @@ class VerificationOrchestrator:
             summary = reverse_image.get("context_mismatch_warning") or (
                 "Earlier web or archive appearances suggest this image may be recycled or presented out of context."
             )
+        elif ai_label == "LIKELY_REAL" and not strong_ela_tampering:
+            verdict = "SUPPORTED"
+            predicted_class = "likely_real_photo"
+            conf_pct = float(ai_generation.get("real_probability") or analysis.get("confidence", 75.0))
+            status_label = "Likely Real Photograph"
+            summary = "Vision Transformer AI check indicates a real photograph with no strong tampering or recycled-media match."
+        elif strong_ela_tampering:
+            verdict = "MISLEADING"
+            predicted_class = "possible_edited_media"
+            conf_pct = float(analysis.get("confidence", 70.0))
+            status_label = "Possible Edited / Manipulated Regions"
+            summary = "Strong localized JPEG compression discrepancies were detected across parts of the image."
         elif anomaly_flagged:
-            verdict = "INCONCLUSIVE"
+            verdict = "UNVERIFIED"
             predicted_class = "anomaly_detected"
-            conf_pct = float(analysis.get("confidence", 50.0))
-            status_label = analysis["review_badge"]
-            summary = "Localized JPEG compression discrepancy detected; visual inspection required."
+            conf_pct = float(analysis.get("confidence", 55.0))
+            status_label = "Compression Anomaly • Low Confidence"
+            summary = "Mild compression discrepancy detected without conclusive AI or tampering proof."
         else:
             verdict = "SUPPORTED"
             predicted_class = "uniform_spectrum"
-            conf_pct = float(analysis.get("confidence", 50.0))
+            conf_pct = float(analysis.get("confidence", 75.0))
             status_label = analysis["review_badge"]
             summary = "No strong AI-generation marker, recycled-media match, or concentrated ELA tampering anomaly was flagged."
 
