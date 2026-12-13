@@ -82,6 +82,42 @@ def build_english_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, 
         except Exception as exc:
             print(f"[EN] Skipped WELFake download: {exc}")
 
+        # 2b. GonzaloA/fake_news (train + validation + test; verified: 1=Real, 0=Fake)
+        try:
+            from huggingface_hub import hf_hub_download
+
+            g_parts = []
+            for split_file in (
+                "data/train-00000-of-00001.parquet",
+                "data/validation-00000-of-00001.parquet",
+                "data/test-00000-of-00001.parquet",
+            ):
+                gp = hf_hub_download("GonzaloA/fake_news", split_file, repo_type="dataset")
+                g_parts.append(pd.read_parquet(gp))
+            gdf = pd.concat(g_parts, ignore_index=True)
+            g_real = _clean_text_df(gdf[gdf["label"] == 1], "title", "text", 1, "HuggingFace GonzaloA/fake_news")
+            g_fake = _clean_text_df(gdf[gdf["label"] == 0], "title", "text", 0, "HuggingFace GonzaloA/fake_news")
+            frames.extend([g_real, g_fake])
+            provenance.append({"lang": "EN", "source": "HuggingFace GonzaloA/fake_news", "real": len(g_real), "fake": len(g_fake)})
+        except Exception as exc:
+            print(f"[EN] Skipped GonzaloA/fake_news: {exc}")
+
+        # 2c. ErfanMoosaviMonazzah/fake-news-detection-dataset-English (verified: 1=Real, 0=Fake)
+        try:
+            from huggingface_hub import hf_hub_download
+
+            e_parts = []
+            for split_file in ("train.tsv", "validation.tsv", "test.tsv"):
+                ep = hf_hub_download("ErfanMoosaviMonazzah/fake-news-detection-dataset-English", split_file, repo_type="dataset")
+                e_parts.append(pd.read_csv(ep, sep="\t"))
+            edf = pd.concat(e_parts, ignore_index=True)
+            e_real = _clean_text_df(edf[edf["label"] == 1], "title", "text", 1, "HuggingFace Erfan-EN")
+            e_fake = _clean_text_df(edf[edf["label"] == 0], "title", "text", 0, "HuggingFace Erfan-EN")
+            frames.extend([e_real, e_fake])
+            provenance.append({"lang": "EN", "source": "HuggingFace Erfan-FakeNews-EN", "real": len(e_real), "fake": len(e_fake)})
+        except Exception as exc:
+            print(f"[EN] Skipped Erfan-FakeNews-EN: {exc}")
+
     # 3. Any extra Kaggle CSVs placed in data/external/en/
     en_ext = EXTERNAL_DIR / "en"
     if en_ext.is_dir():
@@ -210,7 +246,7 @@ def build_bangla_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, o
     return len(auth_out), len(fake_out), provenance
 
 
-def expand_image_dataset(target_per_class: int = 250, offline: bool = False) -> Tuple[int, int]:
+def expand_image_dataset(target_per_class: int = 600, offline: bool = False) -> Tuple[int, int]:
     base = DATA_DIR / "image_samples"
     ai_dir = base / "ai"
     auth_dir = base / "authentic"
@@ -222,46 +258,39 @@ def expand_image_dataset(target_per_class: int = 250, offline: bool = False) -> 
     if offline or (ai_count >= target_per_class and auth_count >= target_per_class):
         return ai_count, auth_count
 
-    for start_offset in range(0, 150000, 10000):
-        if ai_count >= target_per_class and auth_count >= target_per_class:
-            break
-        try:
-            r = requests.get(
-                "https://datasets-server.huggingface.co/rows",
-                params={
-                    "dataset": "Hemg/AI-Generated-vs-Real-Images-Datasets",
-                    "config": "default",
-                    "split": "train",
-                    "offset": start_offset,
-                    "length": 100,
-                },
-                timeout=20,
+    # Fast parquet shard extraction (Hemg/AI-Generated-vs-Real-Images-Datasets refs/convert/parquet)
+    try:
+        from huggingface_hub import hf_hub_download
+
+        for shard in ("default/train/0000.parquet", "default/train/0005.parquet", "default/train/0001.parquet", "default/train/0004.parquet"):
+            if ai_count >= target_per_class and auth_count >= target_per_class:
+                break
+            pq_path = hf_hub_download(
+                "Hemg/AI-Generated-vs-Real-Images-Datasets",
+                shard,
+                repo_type="dataset",
+                revision="refs/convert/parquet",
             )
-            r.raise_for_status()
-            for item in r.json().get("rows") or []:
-                row = item.get("row") or {}
-                lbl = row.get("label")
+            df_img = pd.read_parquet(pq_path)
+            for _, row in df_img.iterrows():
+                lbl = int(row.get("label", -1))
                 if lbl == 0 and ai_count >= target_per_class:
                     continue
                 if lbl == 1 and auth_count >= target_per_class:
                     continue
-                src = (row.get("image") or {}).get("src")
-                if not src:
+                img_obj = row.get("image")
+                raw_bytes = img_obj.get("bytes") if isinstance(img_obj, dict) else None
+                if not raw_bytes or len(raw_bytes) < 1000:
                     continue
-                try:
-                    ir = requests.get(src, timeout=12)
-                    if ir.ok and len(ir.content) > 1000:
-                        if lbl == 0:
-                            (ai_dir / f"img_{ai_count:04d}.jpg").write_bytes(ir.content)
-                            ai_count += 1
-                        elif lbl == 1:
-                            (auth_dir / f"img_{auth_count:04d}.jpg").write_bytes(ir.content)
-                            auth_count += 1
-                except Exception:
-                    continue
-        except Exception as exc:
-            print(f"[IMG] Stopped at offset {start_offset}: {exc}")
-            break
+                if lbl == 0:
+                    (ai_dir / f"pq_ai_{ai_count:04d}.jpg").write_bytes(raw_bytes)
+                    ai_count += 1
+                elif lbl == 1:
+                    (auth_dir / f"pq_auth_{auth_count:04d}.jpg").write_bytes(raw_bytes)
+                    auth_count += 1
+            print(f"[IMG] After {shard} -> AI={ai_count}, Authentic={auth_count}")
+    except Exception as exc:
+        print(f"[IMG] Parquet image extraction notice: {exc}")
 
     print(f"[IMG] Image sample counts -> AI={ai_count}, Authentic={auth_count}")
     return ai_count, auth_count
