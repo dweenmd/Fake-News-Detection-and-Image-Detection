@@ -133,17 +133,23 @@
     <section id="viewHome" class="max-w-4xl mx-auto">
 
       <!-- Clean Hero Header with Minimalist Shield Watermark -->
-      <div class="flex items-start justify-between gap-6 mb-8">
+      <div class="flex items-start justify-between gap-6 mb-7">
         <div class="space-y-3 max-w-2xl">
           <div class="vf-pill-soft-blue inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-tight">
-            <span>Fact-Checking Made Smarter</span>
+            <span>Hybrid ML • Live News • Media Forensics</span>
           </div>
           <h1 class="text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text-main)] leading-tight">
-            Verify a Story
+            Verify News, Images &amp; Videos
           </h1>
-          <p class="text-base sm:text-lg text-[var(--text-muted)] leading-relaxed">
-            Analyze news, claims and images using AI-powered verification.
+          <p class="text-sm sm:text-base text-[var(--text-muted)] leading-relaxed">
+            Bilingual English &amp; Bangla fake news detection, AI-image forensics, and recycled media checks.
           </p>
+          <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-medium text-[var(--text-secondary)]">
+            <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">120K+ EN &amp; 58K+ BN Models</span>
+            <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">Google News Live Sources</span>
+            <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">ViT + ELA Image Forensics</span>
+            <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">Video Key-Frames</span>
+          </div>
         </div>
 
         <!-- Soft Frosted Multi-Shade Shield Watermark (matches reference layout) -->
@@ -581,6 +587,32 @@
         </div>
 
       </div>
+
+      <!-- Compact 4-Status Verdict Guide -->
+      <div class="mt-5 vf-card p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Verdict Guide</h2>
+          <span class="text-[11px] text-[var(--text-muted)]">How to read results</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="vf-card-subtle p-3 space-y-1">
+            <span class="status-supported inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Supported • Likely Real</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Confirmed by ML classifier &amp; trusted news/archive sources, or clean media.</p>
+          </div>
+          <div class="vf-card-subtle p-3 space-y-1">
+            <span class="status-false inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">False • Fake / AI</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Fake news pattern, debunked by fact-checkers, or AI-generated image/video.</p>
+          </div>
+          <div class="vf-card-subtle p-3 space-y-1">
+            <span class="status-misleading inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Misleading • Out of Context</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Old/recycled photo reused for a new claim, or mixed conflicting evidence.</p>
+          </div>
+          <div class="vf-card-subtle p-3 space-y-1">
+            <span class="status-unverified inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Unverified • Needs Review</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Not enough corroborating evidence or borderline confidence; inspect manually.</p>
+          </div>
+        </div>
+      </div>
     </section>
 
 
@@ -940,6 +972,9 @@
           <button type="button" class="vf-filter-item" data-history-type="image">
             <span>Images</span>
           </button>
+          <button type="button" class="vf-filter-item" data-history-type="video">
+            <span>Videos</span>
+          </button>
         </aside>
 
         <!-- Main History List Panel -->
@@ -974,13 +1009,12 @@
               placeholder="Search claims, article titles, URLs, or image names..."
               class="vf-input flex-1 px-3.5 py-2 text-sm"
             />
-            <select id="historyStatusSelect" class="vf-input px-3.5 py-2 text-sm sm:w-48">
+            <select id="historyStatusSelect" class="vf-input px-3.5 py-2 text-sm sm:w-56">
               <option value="">All Statuses</option>
-              <option value="SUPPORTED">Supported</option>
-              <option value="FALSE">False</option>
-              <option value="MISLEADING">Misleading</option>
-              <option value="UNVERIFIED">Unverified</option>
-              <option value="INCONCLUSIVE">Inconclusive</option>
+              <option value="SUPPORTED">Supported (Likely Real)</option>
+              <option value="FALSE">False (Fake / AI)</option>
+              <option value="MISLEADING">Misleading (Out of Context)</option>
+              <option value="UNVERIFIED">Unverified (Needs Review)</option>
             </select>
           </div>
 
@@ -998,144 +1032,61 @@
 
 
     <!-- ============================================================
-         VIEW 4: ABOUT / METHODOLOGY
+         VIEW 4: ABOUT / METHODOLOGY (CLEAN & CONCISE)
          ============================================================ -->
-    <section id="viewAbout" class="hidden max-w-5xl mx-auto space-y-6">
+    <section id="viewAbout" class="hidden max-w-5xl mx-auto space-y-5">
 
-      <!-- Split Hero Matching Reference Image -->
-      <div class="vf-card p-6 sm:p-8">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div class="lg:col-span-7 space-y-5">
-            <span class="vf-pill-soft-blue inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold">
-              About Verifact AI
+      <!-- Clean Compact Overview -->
+      <div class="vf-card p-6 sm:p-7 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1.5 max-w-2xl">
+            <span class="vf-pill-soft-blue inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold">
+              About VeriFact AI
             </span>
-            <div class="space-y-3">
-              <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-main)] leading-tight">
-                Building a More Truthful Internet
-              </h2>
-              <p class="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-                VERIFACT AI is a bilingual (English and Bangla) fact verification and digital forensics platform combining stylometric NLP pipelines, article extraction, evidence retrieval, and JPEG Error Level Analysis.
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div class="vf-about-feature-card p-4 text-center space-y-2">
-                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4Z" />
-                  </svg>
-                </span>
-                <p class="text-xs font-semibold text-[var(--text-main)]">Bilingual Analysis</p>
-              </div>
-
-              <div class="vf-about-feature-card p-4 text-center space-y-2">
-                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </span>
-                <p class="text-xs font-semibold text-[var(--text-main)]">Evidence Retrieval</p>
-              </div>
-
-              <div class="vf-about-feature-card p-4 text-center space-y-2">
-                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg>
-                </span>
-                <p class="text-xs font-semibold text-[var(--text-main)]">ELA Forensics</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Clean Monochromatic Verification Wireframe Graphic -->
-          <div class="lg:col-span-5 flex items-center justify-center">
-            <svg class="w-full max-w-[300px] h-auto" viewBox="0 0 320 220" fill="none" aria-hidden="true">
-              <ellipse cx="160" cy="196" rx="126" ry="12" fill="var(--soft-blue)" />
-              <rect x="48" y="34" width="212" height="142" rx="10" fill="var(--bg-surface)" style="stroke: var(--laptop-frame)" stroke-width="6" />
-              <rect x="64" y="52" width="144" height="16" rx="3" fill="var(--bg-muted)" />
-              <text x="72" y="64" fill="var(--text-main)" font-family="Inter, sans-serif" font-size="11" font-weight="700">NEWS</text>
-              <rect x="64" y="78" width="128" height="8" rx="3" fill="var(--bg-muted)" />
-              <rect x="64" y="94" width="110" height="8" rx="3" fill="var(--bg-muted)" />
-              <rect x="64" y="110" width="118" height="8" rx="3" fill="var(--bg-muted)" />
-              <rect x="64" y="126" width="90" height="8" rx="3" fill="var(--bg-muted)" />
-              <path d="M28 184H284C284 190 278 193 272 193H40C34 193 28 190 28 184Z" style="fill: var(--laptop-base)" />
-              <circle cx="222" cy="126" r="36" fill="var(--bg-surface)" style="stroke: var(--laptop-frame)" stroke-width="6" />
-              <circle cx="222" cy="126" r="24" fill="var(--laptop-check-bg)" />
-              <path d="M211 126L219 134L234 118" stroke="#22C55E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M248 152L272 176" style="stroke: var(--laptop-frame)" stroke-width="8" stroke-linecap="round" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- Mission Banner -->
-        <div class="mt-6 vf-card-subtle p-4 flex items-start gap-3">
-          <span class="w-8 h-8 rounded-full bg-[var(--soft-blue)] text-[var(--text-main)] flex items-center justify-center shrink-0">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </span>
-          <div>
-            <p class="text-sm font-semibold text-[var(--text-main)]">Our Mission</p>
-            <p class="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
-              To promote transparent, evidence-grounded verification and digital literacy without fabricating verdicts or concealing uncertainty.
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)]">
+              Multimodal Fact Verification &amp; Media Forensics
+            </h2>
+            <p class="text-sm text-[var(--text-secondary)]">
+              Hybrid Machine Learning, Deep Learning, and live news retrieval for English &amp; Bangla claims, URLs, images, and videos.
             </p>
           </div>
-        </div>
-      </div>
-
-      <!-- How Verification Works -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div class="vf-card p-5 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">1. Text Pipeline</p>
-          <h3 class="text-base font-semibold text-[var(--text-main)]">Bilingual Classification &amp; Retrieval</h3>
-          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Unicode script inspection auto-detects English or Bangla. Claims are analyzed with trained TF-IDF linear models when loaded locally and cross-checked against indexed datasets and live search snippets.
-          </p>
+          <span id="aboutVersionBadge" class="vf-pill-soft-blue px-3 py-1 rounded-md text-xs font-code font-semibold self-start sm:self-center shrink-0"></span>
         </div>
 
-        <div class="vf-card p-5 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">2. Article URL Pipeline</p>
-          <h3 class="text-base font-semibold text-[var(--text-main)]">SSRF-Guarded Extraction</h3>
-          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
-            URLs pass private/loopback IP validation before article text, titles, authors, and timestamps are extracted via Trafilatura and routed into the verification engine.
-          </p>
-        </div>
-
-        <div class="vf-card p-5 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">3. Image Forensics</p>
-          <h3 class="text-base font-semibold text-[var(--text-main)]">Error Level Analysis (ELA)</h3>
-          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Images are re-compressed to surface local quantization residuals alongside EXIF metadata and a StandardScaler + LogisticRegression classifier. Anomalies indicate review rather than automatic proof of forgery.
-          </p>
-        </div>
-      </div>
-
-      <!-- Live System Components & Honest Runtime Availability -->
-      <div class="vf-card p-6 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-lg font-semibold text-[var(--text-main)]">Live System Components &amp; Availability</h3>
-            <p class="text-xs text-[var(--text-muted)] mt-0.5">Dynamically queried from the running backend runtime</p>
+        <!-- 4 Concise Pipeline Highlights -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="vf-card-subtle p-3.5 space-y-1">
+            <p class="font-semibold text-[var(--text-main)]">1. Text / Headline ML</p>
+            <p class="text-[var(--text-secondary)]">Auto EN/BN TF-IDF + Logistic Regression trained on 179K+ articles.</p>
           </div>
-          <span id="aboutVersionBadge" class="vf-pill-soft-blue px-2.5 py-1 rounded-md text-xs font-code font-semibold"></span>
+          <div class="vf-card-subtle p-3.5 space-y-1">
+            <p class="font-semibold text-[var(--text-main)]">2. Article URL &amp; Live News</p>
+            <p class="text-[var(--text-secondary)]">SSRF-safe scraping + Google News RSS &amp; local verified archive.</p>
+          </div>
+          <div class="vf-card-subtle p-3.5 space-y-1">
+            <p class="font-semibold text-[var(--text-main)]">3. Image Forensics</p>
+            <p class="text-[var(--text-secondary)]">ELA + 9-feature RandomForest, Vision Transformer AI check, &amp; dHash.</p>
+          </div>
+          <div class="vf-card-subtle p-3.5 space-y-1">
+            <p class="font-semibold text-[var(--text-main)]">4. Video Key-Frames</p>
+            <p class="text-[var(--text-secondary)]">OpenCV frame extraction with per-frame AI &amp; origin checks.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live System Components & Availability -->
+      <div class="vf-card p-6 space-y-4">
+        <div>
+          <h3 class="text-base font-semibold text-[var(--text-main)]">Live System Status</h3>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">Real-time backend models &amp; retrieval availability</p>
         </div>
 
         <div id="aboutComponentsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
 
         <div class="pt-3 border-t border-[var(--card-border)] flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-          <span class="font-semibold text-[var(--text-secondary)]">Technology Stack:</span>
+          <span class="font-semibold text-[var(--text-secondary)]">Stack:</span>
           <span id="aboutTechStack" class="flex flex-wrap gap-1.5"></span>
         </div>
-      </div>
-
-      <!-- Limitations & Responsible Use -->
-      <div class="vf-card-subtle p-5 text-xs sm:text-sm text-[var(--text-secondary)] space-y-1.5 leading-relaxed">
-        <p class="font-semibold text-[var(--text-main)]">Limitations &amp; Responsible Verification Notice</p>
-        <p>
-          When local training datasets or pretrained text classifiers are absent, Verifact AI returns honest <span class="font-semibold">UNVERIFIED</span> or <span class="font-semibold">INCONCLUSIVE</span> reports based on available retrieval evidence rather than guessing. Image ELA metrics highlight JPEG re-compression variance caused by editing, re-saving, screenshots, or platform compression and do not confirm intent or falsehood alone.
-        </p>
       </div>
     </section>
 

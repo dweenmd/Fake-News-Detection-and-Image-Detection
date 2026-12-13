@@ -145,8 +145,12 @@ class VerificationDatabase:
             params.append(verification_type.lower().strip())
 
         if status and status.lower() not in ("all", ""):
-            clauses.append("UPPER(verdict) = ?")
-            params.append(status.upper().strip())
+            st_upper = status.upper().strip()
+            if st_upper == "UNVERIFIED":
+                clauses.append("UPPER(verdict) IN ('UNVERIFIED', 'INCONCLUSIVE')")
+            else:
+                clauses.append("UPPER(verdict) = ?")
+                params.append(st_upper)
 
         if query and query.strip():
             like_val = f"%{query.strip()}%"

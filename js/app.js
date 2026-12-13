@@ -721,6 +721,21 @@
     }
   }
 
+  function getVerdictDisplayLabel(verdict) {
+    switch ((verdict || "").toUpperCase()) {
+      case "SUPPORTED":
+        return "Supported (Likely Real)";
+      case "FALSE":
+        return "False (Fake / AI)";
+      case "MISLEADING":
+        return "Misleading (Out of Context)";
+      case "INCONCLUSIVE":
+      case "UNVERIFIED":
+      default:
+        return "Unverified (Needs Review)";
+    }
+  }
+
   function getRelationshipBadgeClass(relationship) {
     const r = (relationship || "").toLowerCase();
     if (r.includes("support")) return "status-supported";
@@ -750,7 +765,7 @@
 
     if (dom.resVerdictLabel) {
       dom.resVerdictLabel.className = `text-2xl sm:text-3xl font-bold tracking-tight ${meta.textCls}`;
-      dom.resVerdictLabel.textContent = verdict;
+      dom.resVerdictLabel.textContent = getVerdictDisplayLabel(verdict);
     }
 
     if (dom.resPredictedClassBadge) {
@@ -1260,7 +1275,7 @@
             }
 
             const titleText = item.title || item.submitted_input || "Untitled Verification";
-            const subMeta = `${vType === "url" ? "URL" : vType === "image" ? "Image" : "Text"} • ${relDate}`;
+            const subMeta = `${vType === "url" ? "URL" : vType === "image" ? "Image" : vType === "video" ? "Video" : "Text"} • ${relDate}`;
 
             return `
               <div
@@ -1279,7 +1294,7 @@
 
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="${meta.statusCls} px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                    ${escapeHtml(formatVerdictTitleCase(item.verdict))}
+                    ${escapeHtml(getVerdictDisplayLabel(item.verdict))}
                   </span>
                   <button
                     type="button"
