@@ -2,6 +2,10 @@ import os
 import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
+from urllib.parse import quote_plus
+import xml.etree.ElementTree as ET
+
+import requests
 
 from app.core.config import settings
 
@@ -213,11 +217,72 @@ class RetrieverService:
 
         return matches
 
-    def _query_live_search(self, text: str, lang: str, top_k: int = 2) -> List[Dict[str, Any]]:
-        """Queries DuckDuckGo search for live web cross-referencing."""
-        results = []
-        if not DDGS_AVAILABLE:
+    def _query_google_news_rss(self, text: str, lang: str, top_k: int = 3, timeout: int = 8) -> List[Dict[str, Any]]:
+        """
+        Free, zero-API-key live news search via Google News RSS.
+        Supports both Bangla (BD) and English news outlets (Prothom Alo, Daily Star, BBC, Reuters, etc.).
+        """
+        results: List[Dict[str, Any]] = []
+        search_query = extract_search_terms(text, max_words=10)
+        if not search_query:
             return results
+
+        if lang == "bn":
+            rss_url = f"https://news.google.com/rss/search?q={quote_plus(search_query)}&hl=bn&gl=BD&ceid=BD:bn"
+        else:
+            rss_url = f"https://news.google.com/rss/search?q={quote_plus(search_query)}&hl=en-US&gl=US&ceid=US:en"
+
+        try:
+            resp = requests.get(
+                rss_url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; VeriFactAI/2.2)"},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            root = ET.fromstring(resp.content)
+            items = root.findall(".//item")
+
+            q_tokens = {w for w in re.findall(r"[\u0980-\u09FF\w]+", search_query.lower()) if len(w) >= 2}
+            for item in items[: max(top_k * 2, 5)]:
+                raw_title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                pub_date = (item.findtext("pubDate") or "Recent News").strip()
+                source_el = item.find("source")
+                publisher = (source_el.text or "").strip() if source_el is not None and source_el.text else "Google News"
+
+                # Google News titles often end with " - Publisher Name"
+                clean_title = raw_title
+                if " - " in raw_title and publisher and raw_title.endswith(publisher):
+                    clean_title = raw_title[: -(len(publisher) + 3)].strip()
+
+                t_tokens = {w for w in re.findall(r"[\u0980-\u09FF\w]+", clean_title.lower()) if len(w) >= 2}
+                overlap = len(q_tokens.intersection(t_tokens)) / max(len(q_tokens), 1)
+                if overlap < 0.25:
+                    continue
+
+                score = round(min(0.48 + (overlap * 0.48), 0.96), 2)
+                results.append({
+                    "source_type": "google_news_rss",
+                    "source_label": publisher,
+                    "title": clean_title or raw_title,
+                    "subject": "Live News (Google News RSS)",
+                    "date": pub_date[:22],
+                    "similarity_score": score,
+                    "snippet": f"Published by {publisher}: {clean_title}",
+                    "url": link,
+                })
+                if len(results) >= top_k:
+                    break
+        except Exception as exc:
+            print(f"Google News RSS search notice: {exc}")
+
+        return results
+
+    def _query_live_search(self, text: str, lang: str, top_k: int = 2) -> List[Dict[str, Any]]:
+        """Queries Google News RSS and DuckDuckGo search for live web cross-referencing."""
+        results = self._query_google_news_rss(text, lang, top_k=top_k)
+        if len(results) >= top_k or not DDGS_AVAILABLE:
+            return results[:top_k]
 
         try:
             search_query = extract_search_terms(text, max_words=10)

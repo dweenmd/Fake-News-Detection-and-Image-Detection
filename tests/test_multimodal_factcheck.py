@@ -106,6 +106,7 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertIsNotNone(h1)
         self.assertIsNotNone(h2)
 
+        # 1) First upload with a claim -> SUPPORTED (no prior match)
         first = self.client.post(
             "/api/verify/image",
             files={"file": ("orig.jpg", img1, "image/jpeg")},
@@ -114,10 +115,22 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertFalse(first.json()["image_forensics"]["reverse_image"]["recycled_media_suspected"])
 
+        # 2) Re-upload WITHOUT conflicting claim -> stays SUPPORTED (informational duplicate only)
+        same_repeat = self.client.post(
+            "/api/verify/image",
+            files={"file": ("repeat.jpg", img2, "image/jpeg")},
+        )
+        self.assertEqual(same_repeat.status_code, 200)
+        rep_data = same_repeat.json()
+        self.assertGreaterEqual(len(rep_data["image_forensics"]["reverse_image"]["local_duplicates"]), 1)
+        self.assertFalse(rep_data["image_forensics"]["reverse_image"]["recycled_media_suspected"])
+        self.assertNotEqual(rep_data["result"]["verdict"], "MISLEADING")
+
+        # 3) Re-upload WITH a DIFFERENT claim -> flagged as MISLEADING / recycled out-of-context
         second = self.client.post(
             "/api/verify/image",
             files={"file": ("reused.jpg", img2, "image/jpeg")},
-            data={"claim_text": "আজকের নতুন ভাইরাল ছবি"},
+            data={"claim_text": "চট্টগ্রামের নতুন ভাইরাল ঘটনা"},
         )
         self.assertEqual(second.status_code, 200)
         sec_data = second.json()
@@ -125,6 +138,30 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertTrue(rev["recycled_media_suspected"])
         self.assertGreaterEqual(len(rev["local_duplicates"]), 1)
         self.assertEqual(sec_data["result"]["verdict"], "MISLEADING")
+
+    def test_google_news_rss_corroborates_bangla_article(self):
+        sample_rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>\xe0\xa6\xae\xe0\xa7\x81\xe0\xa6\x95\xe0\xa7\x8d\xe0\xa6\xa4\xe0\xa6\xbf\xe0\xa6\xaf\xe0\xa7\x81\xe0\xa6\xa6\xe0\xa7\x8d\xe0\xa6\xa7\xe0\xa7\x87\xe0\xa6\xb0 \xe0\xa6\xb2\xe0\xa6\xbe\xe0\xa6\x96\xe0\xa7\x8b \xe0\xa6\xaa\xe0\xa7\x83\xe0\xa6\xb7\xe0\xa7\x8d\xe0\xa6\xa0\xe0\xa6\xbe\xe0\xa6\xb0 \xe0\xa6\xa6\xe0\xa6\xb2\xe0\xa6\xbf\xe0\xa6\xb2 \xe0\xa6\x9c\xe0\xa6\xbe\xe0\xa6\xa4\xe0\xa7\x80\xe0\xa7\x9f \xe0\xa6\x9c\xe0\xa6\xbe\xe0\xa6\xa6\xe0\xa7\x81\xe0\xa6\x98\xe0\xa6\xb0\xe0\xa7\x87 \xe0\xa6\x9a\xe0\xa6\xbe\xe0\xa6\xb0 \xe0\xa6\xa6\xe0\xa6\xb6\xe0\xa6\x95 \xe0\xa6\xac\xe0\xa6\xa8\xe0\xa7\x8d\xe0\xa6\xa6\xe0\xa7\x80 - Prothom Alo</title>
+            <link>https://www.prothomalo.com/bangladesh/m7sjpm8t2a</link>
+            <pubDate>Sun, 13 Dec 2026 04:00:00 GMT</pubDate>
+            <source url="https://www.prothomalo.com">Prothom Alo</source>
+          </item>
+        </channel></rss>"""
+
+        class _FakeResp:
+            content = sample_rss
+            def raise_for_status(self):
+                return None
+
+        with patch("app.services.retriever.requests.get", return_value=_FakeResp()):
+            matches = self.test_orchestrator.retriever._query_google_news_rss(
+                "মুক্তিযুদ্ধের লাখো পৃষ্ঠার দলিল জাতীয় জাদুঘরে চার দশক বন্দী", "bn", top_k=3
+            )
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["source_label"], "Prothom Alo")
+        self.assertGreaterEqual(matches[0]["similarity_score"], 0.85)
 
     def test_reverse_image_fact_check_match_flags_old_media(self):
         mock_web = [

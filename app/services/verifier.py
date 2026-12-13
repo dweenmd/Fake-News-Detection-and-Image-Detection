@@ -178,17 +178,19 @@ class VerificationOrchestrator:
                     f"Retrieved evidence contains debunking or contradicting reports ({contradicting} source(s)), while offline ML model weights are currently uninitialized ({model_note or 'models not trained'}).",
                 )
             if supporting > 0 and contradicting == 0 and any(
-                s["source_type"] == "local_historical" and s["similarity_score"] >= 0.50
+                (s["source_type"] == "local_historical" and s["similarity_score"] >= 0.50)
+                or (s["source_type"] in {"google_news_rss", "live_web_search"} and s["similarity_score"] >= 0.65)
                 for s in analyzed_sources
             ):
+                is_live = any(s["source_type"] in {"google_news_rss", "live_web_search"} for s in analyzed_sources)
                 return (
                     "SUPPORTED",
                     "unverified",
                     None,
                     None,
-                    "Verified by Archive Records",
-                    "Substantiated by matching verified archive records. Offline ML classifier weights are not loaded.",
-                    f"Matching authentic records were located in the verified corpus ({supporting} supporting record(s)); offline ML text weights are not loaded.",
+                    "Corroborated by Live News Sources" if is_live else "Verified by Archive Records",
+                    "Substantiated by matching news/archive reports. Offline ML classifier weights are not loaded yet.",
+                    f"Found {supporting} corroborating report(s) matching this headline/claim via live news retrieval; offline ML text weights are not loaded yet.",
                 )
             if analyzed_sources:
                 return (
@@ -296,6 +298,7 @@ class VerificationOrchestrator:
         language: str,
         url_details: Optional[Dict[str, Any]] = None,
         t_start: Optional[float] = None,
+        search_query_hint: Optional[str] = None,
     ) -> Dict[str, Any]:
         start_time = t_start if t_start is not None else time.perf_counter()
 
@@ -316,11 +319,12 @@ class VerificationOrchestrator:
             self.retriever.is_bangla_indexed if lang_code == "bn" else self.retriever.is_english_indexed
         )
 
+        retrieval_query = (search_query_hint or analysis_text).strip()
         raw_verdict, raw_conf_pct, model_note = self.classifier.predict(analysis_text, language=lang_code)
         explanations = self.classifier.explain_patterns(analysis_text, language=lang_code)
-        matches_raw = self.retriever.find_matches(analysis_text, language=lang_code, top_k=3)
+        matches_raw = self.retriever.find_matches(retrieval_query, language=lang_code, top_k=3)
 
-        fact_check_claims = self.fact_check_service.search_claims(analysis_text, language=lang_code, max_results=4)
+        fact_check_claims = self.fact_check_service.search_claims(retrieval_query, language=lang_code, max_results=4)
         fc_matches = self.fact_check_service.to_evidence_matches(fact_check_claims)
         combined_raw_matches = fc_matches + matches_raw
 
@@ -509,6 +513,7 @@ class VerificationOrchestrator:
             language=language,
             url_details=url_details,
             t_start=t_start,
+            search_query_hint=title if title and title != clean_url else None,
         )
 
     def verify_image(

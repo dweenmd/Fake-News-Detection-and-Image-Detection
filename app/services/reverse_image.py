@@ -290,16 +290,55 @@ class ReverseImageService:
                 pass
 
         if not recycled_suspected and local_dups:
-            recycled_suspected = True
             first_dup = local_dups[0]
-            warning = (
-                f"Visually identical/near-duplicate image was previously submitted on "
-                f"{str(first_dup.get('created_at', ''))[:10]} (verdict: {first_dup.get('verdict')})."
+            prior_verdict = str(first_dup.get("verdict") or "").upper()
+            prior_claim = str(first_dup.get("claim_text") or "").strip().lower()
+            curr_claim = (claim_text or "").strip().lower()
+
+            has_adverse_prior = any(
+                str(d.get("verdict") or "").upper() in {"FALSE", "MISLEADING"}
+                for d in local_dups
             )
+            has_conflicting_claim = bool(curr_claim and prior_claim and curr_claim != prior_claim)
+
+            prior_is_old = False
+            prior_date_str = str(first_dup.get("created_at") or "")[:10]
+            if prior_date_str:
+                try:
+                    p_dt = datetime.strptime(prior_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                    prior_is_old = (datetime.now(timezone.utc) - p_dt).days >= 30
+                except ValueError:
+                    pass
+
+            if has_adverse_prior:
+                recycled_suspected = True
+                warning = (
+                    f"Visually identical/near-duplicate image was previously flagged as {prior_verdict} on "
+                    f"{prior_date_str}."
+                )
+            elif has_conflicting_claim:
+                recycled_suspected = True
+                warning = (
+                    f"This image was previously submitted on {prior_date_str} under a different claim/context. "
+                    "Reusing the same photo for a different claim indicates possible out-of-context media."
+                )
+            elif prior_is_old and claims_recent:
+                recycled_suspected = True
+                warning = (
+                    f"This image was already recorded in local archive on {prior_date_str}, "
+                    "conflicting with a recent/breaking claim."
+                )
 
         if web_matches or local_dups:
             status = "matches_found"
-            note = f"Found {len(web_matches)} web match(es) and {len(local_dups)} local archive match(es)."
+            if local_dups and not recycled_suspected and not web_matches:
+                first_dup = local_dups[0]
+                note = (
+                    f"Previously verified on {str(first_dup.get('created_at', ''))[:10]} "
+                    f"(Verdict: {first_dup.get('verdict')}) with no conflicting claim detected."
+                )
+            else:
+                note = f"Found {len(web_matches)} web match(es) and {len(local_dups)} local archive match(es)."
         elif self.is_live_search_configured:
             status = "no_matches"
             note = "No earlier visual matches found in local archive or live reverse image search."
