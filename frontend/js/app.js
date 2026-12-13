@@ -6,7 +6,9 @@
   "use strict";
 
   const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
   const ALLOWED_IMAGE_EXTS = /\.(jpe?g|png|webp)$/i;
+  const ALLOWED_VIDEO_EXTS = /\.(mp4|webm|mov|avi|mkv)$/i;
   const BANGLA_CHAR_RE = /[\u0980-\u09FF]/g;
 
   const state = {
@@ -14,6 +16,7 @@
     activeTab: "text",
     selectedFile: null,
     selectedFileObjectUrl: null,
+    selectedVideoFile: null,
     currentReport: null,
     history: {
       type: "all",
@@ -113,6 +116,10 @@
     if (!dom.detectedLangText) return;
     if (state.activeTab === "image") {
       dom.detectedLangText.textContent = "Modality: JPEG / PNG / WEBP";
+      return;
+    }
+    if (state.activeTab === "video") {
+      dom.detectedLangText.textContent = "Modality: MP4 / WebM / MOV";
       return;
     }
     if (state.activeTab === "url") {
@@ -233,11 +240,13 @@
       text: dom.tabBtnText,
       url: dom.tabBtnUrl,
       image: dom.tabBtnImage,
+      video: dom.tabBtnVideo,
     };
     const panels = {
       text: dom.panelText,
       url: dom.panelUrl,
       image: dom.panelImage,
+      video: dom.panelVideo,
     };
 
     Object.entries(tabs).forEach(([key, btn]) => {
@@ -258,7 +267,7 @@
   function setBusy(busy, titleText = "Running verification analysis...", subText = "Querying model inference and evidence sources.") {
     state.isBusy = busy;
 
-    [dom.analyzeTextBtn, dom.analyzeUrlBtn, dom.previewUrlBtn, dom.analyzeImageBtn].forEach((btn) => {
+    [dom.analyzeTextBtn, dom.analyzeUrlBtn, dom.previewUrlBtn, dom.analyzeImageBtn, dom.analyzeVideoBtn].forEach((btn) => {
       if (btn) btn.disabled = busy;
     });
 
@@ -616,6 +625,60 @@
   }
 
   // =========================================================
+  // MODALITY 4: VIDEO KEY-FRAME FORENSICS
+  // =========================================================
+  function clearSelectedVideo() {
+    state.selectedVideoFile = null;
+    if (dom.videoFileInput) dom.videoFileInput.value = "";
+    if (dom.videoClaimInput) dom.videoClaimInput.value = "";
+    if (dom.videoPreviewCard) dom.videoPreviewCard.classList.add("hidden");
+    if (dom.videoDropzone) dom.videoDropzone.classList.remove("hidden");
+  }
+
+  function selectVideoFile(file) {
+    hideHomeError();
+    if (!file) return;
+    const isValidType =
+      ALLOWED_VIDEO_EXTS.test(file.name || "") ||
+      (file.type && file.type.startsWith("video/"));
+    if (!isValidType) {
+      showHomeError("Unsupported video format. Please select an MP4, WebM, MOV, AVI, or MKV file.");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      showHomeError("Video exceeds the 25 MB upload limit. Please select a shorter clip.");
+      return;
+    }
+    state.selectedVideoFile = file;
+    if (dom.videoPreviewName) dom.videoPreviewName.textContent = file.name || "uploaded_video.mp4";
+    if (dom.videoPreviewMeta) {
+      dom.videoPreviewMeta.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB • Ready for key-frame extraction`;
+    }
+    if (dom.videoDropzone) dom.videoDropzone.classList.add("hidden");
+    if (dom.videoPreviewCard) dom.videoPreviewCard.classList.remove("hidden");
+  }
+
+  async function handleAnalyzeVideo() {
+    if (state.isBusy) return;
+    hideHomeError();
+    if (!state.selectedVideoFile) {
+      showHomeError("Please select a video file first.");
+      return;
+    }
+    const claimText = dom.videoClaimInput ? dom.videoClaimInput.value.trim() : "";
+    setBusy(true, "Extracting & Analyzing Video Key-Frames...", "Running AI-generation, ELA, and origin checks on extracted frames.");
+    try {
+      const report = await window.VerifactApi.verifyVideo(state.selectedVideoFile, claimText);
+      renderReport(report);
+      switchView("result", { resultId: report.verification_id });
+    } catch (err) {
+      showHomeError(err.message || "Failed to analyze uploaded video.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // =========================================================
   // REPORT RENDERING (TEXT / URL / IMAGE)
   // =========================================================
   function getVerdictStyleMeta(verdict) {
@@ -951,6 +1014,44 @@
         }
       } else {
         dom.resImageSection.classList.add("hidden");
+      }
+    }
+
+    // Video Forensics Section
+    if (dom.resVideoSection && dom.resVideoFramesGrid) {
+      const vf = report.video_forensics || null;
+      if (vType === "video" && vf && Array.isArray(vf.frames) && vf.frames.length > 0) {
+        dom.resVideoSection.classList.remove("hidden");
+        if (dom.resVideoMetaBadge) {
+          const dur = vf.duration_seconds ? `${vf.duration_seconds}s • ` : "";
+          dom.resVideoMetaBadge.textContent = `${dur}${vf.frame_count_analyzed} key-frame(s) analyzed`;
+        }
+        dom.resVideoFramesGrid.innerHTML = vf.frames
+          .map((fr, idx) => {
+            const imgUrl = window.VerifactApi.resolveAssetUrl(fr.frame_image_url);
+            const aiLbl = fr.ai_generation ? fr.ai_generation.label : "UNCERTAIN";
+            const aiProb = fr.ai_generation && fr.ai_generation.ai_probability !== null && fr.ai_generation.ai_probability !== undefined
+              ? `${fr.ai_generation.ai_probability}% AI`
+              : aiLbl;
+            const revBadge = fr.reverse_image && fr.reverse_image.recycled_media_suspected
+              ? "Recycled Match"
+              : "Origin Checked";
+            return `
+              <div class="vf-card-subtle p-3 space-y-2">
+                <div class="rounded-lg overflow-hidden border border-[var(--card-border)] bg-[var(--bg-subtle)] aspect-[16/10] flex items-center justify-center">
+                  <img src="${escapeHtml(imgUrl)}" alt="Video key-frame ${idx + 1}" class="w-full h-full object-contain" />
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-[var(--text-main)]">Frame #${idx + 1} (${escapeHtml(fr.timestamp_seconds)}s)</span>
+                  <span class="font-code text-[var(--text-secondary)]">${escapeHtml(aiProb)} • ${escapeHtml(revBadge)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      } else {
+        dom.resVideoSection.classList.add("hidden");
+        dom.resVideoFramesGrid.innerHTML = "";
       }
     }
 
@@ -1357,6 +1458,7 @@
     if (dom.tabBtnText) dom.tabBtnText.addEventListener("click", () => switchTab("text"));
     if (dom.tabBtnUrl) dom.tabBtnUrl.addEventListener("click", () => switchTab("url"));
     if (dom.tabBtnImage) dom.tabBtnImage.addEventListener("click", () => switchTab("image"));
+    if (dom.tabBtnVideo) dom.tabBtnVideo.addEventListener("click", () => switchTab("video"));
 
     // Text inputs & samples
     if (dom.textClaimInput) {
@@ -1494,6 +1596,18 @@
     }
     if (dom.analyzeImageBtn) dom.analyzeImageBtn.addEventListener("click", handleAnalyzeImage);
 
+    // Video Forensics events
+    if (dom.videoDropzone && dom.videoFileInput) {
+      dom.videoDropzone.addEventListener("click", () => dom.videoFileInput.click());
+      dom.videoFileInput.addEventListener("change", () => {
+        if (dom.videoFileInput.files && dom.videoFileInput.files[0]) {
+          selectVideoFile(dom.videoFileInput.files[0]);
+        }
+      });
+    }
+    if (dom.removeVideoBtn) dom.removeVideoBtn.addEventListener("click", clearSelectedVideo);
+    if (dom.analyzeVideoBtn) dom.analyzeVideoBtn.addEventListener("click", handleAnalyzeVideo);
+
     // Error dismiss
     if (dom.dismissErrorBtn) dom.dismissErrorBtn.addEventListener("click", hideHomeError);
 
@@ -1589,12 +1703,13 @@
       "navBrandLink", "navHomeBtn", "navHistoryBtn", "navAboutBtn",
       "navHealthBtn", "navHealthDot", "navHealthLabel", "themeToggleBtn",
       "viewHome", "viewResult", "viewHistory", "viewAbout",
-      "tabBtnText", "tabBtnUrl", "tabBtnImage", "detectedLangText",
-      "panelText", "panelUrl", "panelImage",
+      "tabBtnText", "tabBtnUrl", "tabBtnImage", "tabBtnVideo", "detectedLangText",
+      "panelText", "panelUrl", "panelImage", "panelVideo",
       "textClaimInput", "textCharCounter", "clearTextBtn", "analyzeTextBtn",
       "urlInput", "clearUrlBtn", "urlValidationMsg", "urlPreviewCard", "urlPreviewTitle", "urlPreviewMeta", "urlPreviewSummary", "previewUrlBtn", "analyzeUrlBtn",
       "imageDropzone", "imageFileInput", "imageClaimInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
       "replaceImageBtn", "removeImageBtn", "elaQualitySlider", "elaQualityValue", "analyzeImageBtn",
+      "videoDropzone", "videoFileInput", "videoPreviewCard", "videoPreviewName", "videoPreviewMeta", "videoClaimInput", "removeVideoBtn", "analyzeVideoBtn",
       "homeLoadingBox", "homeLoadingTitle", "homeLoadingSub", "homeErrorBox", "homeErrorMsg", "dismissErrorBtn",
       "resultBackHomeBtn", "resTypeBadge", "resTimestamp", "resVerdictIconWrap", "resVerdictIconSvg", "resVerdictLabel", "resPredictedClassBadge", "resVerdictSubtitle",
       "resConfidenceValue", "resConfidenceNote", "resSubmittedContent", "resDetectedLanguage",
@@ -1604,6 +1719,7 @@
       "resAiGenCard", "resAiGenBadge", "resAiGenScore", "resAiGenMode", "resAiGenNote",
       "resReverseImgCard", "resReverseImgBadge", "resReverseImgDate", "resReverseImgHash", "resReverseImgNote", "resReverseImgList",
       "resImgDimensions", "resImgFormat", "resImgElaMean", "resImgElaMax", "resImgAnomaliesList", "resImgIndicatorsList", "resImgMetadataList", "resImgAssessment",
+      "resVideoSection", "resVideoMetaBadge", "resVideoFramesGrid",
       "resFactCheckSection", "resFactCheckCount", "resFactCheckList",
       "resSourceSection", "resSourceCountBadge", "resSourcesList", "resTechnicalDetails", "resTechnicalGrid",
       "resToggleReportBtn", "resCopySummaryBtn", "resExportJsonBtn", "resAnotherClaimBtn",

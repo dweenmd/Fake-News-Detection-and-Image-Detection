@@ -5,6 +5,9 @@ fake_news_detector/venv/
 __pycache__/
 *.pyc
 
+# Environment & Secrets
+.env
+
 # Local Datasets, Databases, Uploads & Large Model Files
 *.csv
 *.joblib
