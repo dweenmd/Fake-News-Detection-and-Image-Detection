@@ -68,10 +68,10 @@ def build_english_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, 
                 repo_type="dataset",
             )
             wf = pd.read_parquet(pq_path)
-            # In WELFake: 0 = fake, 1 = real (standard convention on davanstrien/WELFake; verify via mean length/labels)
+            # Verified on davanstrien/WELFake: label 0 = Real (Reuters/mainstream), label 1 = Fake!
             if "label" in wf.columns:
-                wf_real = _clean_text_df(wf[wf["label"] == 1], "title", "text", 1, "HuggingFace davanstrien/WELFake")
-                wf_fake = _clean_text_df(wf[wf["label"] == 0], "title", "text", 0, "HuggingFace davanstrien/WELFake")
+                wf_real = _clean_text_df(wf[wf["label"] == 0], "title", "text", 1, "HuggingFace davanstrien/WELFake")
+                wf_fake = _clean_text_df(wf[wf["label"] == 1], "title", "text", 0, "HuggingFace davanstrien/WELFake")
                 frames.extend([wf_real, wf_fake])
                 provenance.append({
                     "lang": "EN",
@@ -112,6 +112,7 @@ def build_english_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, 
 
     real_out.to_csv(settings.EN_TRUE_CSV, index=False)
     fake_out.to_csv(settings.EN_FAKE_CSV, index=False)
+    (DATA_DIR / "en_retriever_cache.joblib").unlink(missing_ok=True)
     print(f"[EN] Saved deduplicated Mega-Corpus: Real={len(real_out)}, Fake={len(fake_out)}")
     return len(real_out), len(fake_out), provenance
 
@@ -154,6 +155,20 @@ def build_bangla_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, o
         except Exception as exc:
             print(f"[BN] Skipped Far121/bangla-fake-news: {exc}")
 
+        try:
+            from huggingface_hub import hf_hub_download
+
+            p_sr = hf_hub_download("Sristi101/Bangla-Fake-News", "bangla_fake_news_final.csv", repo_type="dataset")
+            sr = pd.read_csv(p_sr)
+            # Verified on Sristi101/Bangla-Fake-News: label 0 = Authentic news, label 1 = Fake/scam news
+            if "label" in sr.columns and "text" in sr.columns:
+                sr_r = _clean_text_df(sr[sr["label"] == 0], "", "text", 1, "Sristi101/Bangla-Fake-News")
+                sr_f = _clean_text_df(sr[sr["label"] == 1], "", "text", 0, "Sristi101/Bangla-Fake-News")
+                frames.extend([sr_r, sr_f])
+                provenance.append({"lang": "BN", "source": "HuggingFace Sristi101/Bangla-Fake-News", "real": len(sr_r), "fake": len(sr_f)})
+        except Exception as exc:
+            print(f"[BN] Skipped Sristi101/Bangla-Fake-News: {exc}")
+
     # 3. Any extra Kaggle Bangla CSVs placed in data/external/bn/
     bn_ext = EXTERNAL_DIR / "bn"
     if bn_ext.is_dir():
@@ -190,6 +205,7 @@ def build_bangla_mega(offline: bool = False) -> Tuple[int, int, List[Dict[str, o
 
     auth_out.to_csv(settings.BN_AUTHENTIC_CSV, index=False)
     fake_out.to_csv(settings.BN_FAKE_CSV, index=False)
+    (DATA_DIR / "bn_retriever_cache.joblib").unlink(missing_ok=True)
     print(f"[BN] Saved deduplicated Mega-Corpus: Authentic={len(auth_out)}, Fake={len(fake_out)}")
     return len(auth_out), len(fake_out), provenance
 
