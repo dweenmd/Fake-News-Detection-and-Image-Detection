@@ -82,11 +82,11 @@
     resolveAssetUrl,
 
     getHealth() {
-      return requestJson("/api/v1/health", { method: "GET" }, 8000);
+      return requestJson("/api/v1/health", { method: "GET" }, 35000);
     },
 
     getAboutInfo() {
-      return requestJson("/api/system/about", { method: "GET" }, 10000);
+      return requestJson("/api/system/about", { method: "GET" }, 35000);
     },
 
     verifyText(text, language = "auto") {

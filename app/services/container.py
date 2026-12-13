@@ -1,3 +1,5 @@
+import threading
+
 from app.core.config import settings
 from app.services.ai_image_detector import AIImageDetectorService
 from app.services.classifier import ClassifierService
@@ -9,6 +11,7 @@ from app.services.retriever import RetrieverService
 from app.services.reverse_image import ReverseImageService
 from app.services.verifier import VerificationOrchestrator
 
+_lock = threading.Lock()
 _classifier = None
 _retriever = None
 _image_detector = None
@@ -23,22 +26,38 @@ _orchestrator = None
 def get_classifier() -> ClassifierService:
     global _classifier
     if _classifier is None:
-        _classifier = ClassifierService()
+        with _lock:
+            if _classifier is None:
+                _classifier = ClassifierService()
     return _classifier
 
 
 def get_retriever() -> RetrieverService:
     global _retriever
     if _retriever is None:
-        _retriever = RetrieverService()
+        with _lock:
+            if _retriever is None:
+                _retriever = RetrieverService()
     return _retriever
 
 
 def get_image_detector() -> ImageDetectorService:
     global _image_detector
     if _image_detector is None:
-        _image_detector = ImageDetectorService(quality=90)
+        with _lock:
+            if _image_detector is None:
+                _image_detector = ImageDetectorService(quality=90)
     return _image_detector
+
+
+def preload_core_services() -> None:
+    """Pre-warms ML models and retriever caches in the background so /health responds instantly."""
+    try:
+        get_classifier()
+        get_image_detector()
+        get_retriever()
+    except Exception as exc:
+        print(f"[Startup Preload] Warning: {exc}")
 
 
 def get_ai_image_detector() -> AIImageDetectorService:

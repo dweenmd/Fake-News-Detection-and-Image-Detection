@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
+import threading
 from fastapi import FastAPI, File, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -9,13 +11,22 @@ from app.api.v1.endpoints.image_prediction import predict_image as v1_predict_im
 from app.api.v1.endpoints.prediction import predict_news
 from app.api.verify_router import router as verify_api_router
 from app.schemas.news import PredictResponse
+from app.services.container import preload_core_services
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    threading.Thread(target=preload_core_services, daemon=True).start()
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description=settings.DESCRIPTION,
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS Configuration
