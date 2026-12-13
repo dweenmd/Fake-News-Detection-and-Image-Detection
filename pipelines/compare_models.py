@@ -90,20 +90,20 @@ def benchmark_language(lang: str) -> List[Dict[str, object]]:
         "LogisticRegression (Balanced)": LogisticRegression(max_iter=1000, class_weight="balanced"),
         "LinearSVC (Balanced)": LinearSVC(class_weight="balanced", random_state=42),
         "MultinomialNB": MultinomialNB(alpha=0.5),
-        "RandomForest (100 trees)": RandomForestClassifier(
-            n_estimators=100, max_depth=40, n_jobs=-1, random_state=42, class_weight="balanced_subsample"
+        "RandomForest (60 trees)": RandomForestClassifier(
+            n_estimators=60, max_depth=20, max_features="sqrt", n_jobs=-1, random_state=42, class_weight="balanced_subsample"
         ),
     }
+
+    vec = build_vectorizer(lang)
+    X_train_vec = vec.fit_transform(X_train)
+    X_test_vec = vec.transform(X_test)
 
     rows: List[Dict[str, object]] = []
     for name, clf in models.items():
         t0 = time.perf_counter()
-        pipe = Pipeline([
-            ("features", build_vectorizer(lang)),
-            ("clf", clf),
-        ])
-        pipe.fit(X_train, y_train)
-        preds = pipe.predict(X_test)
+        clf.fit(X_train_vec, y_train)
+        preds = clf.predict(X_test_vec)
         elapsed = round(time.perf_counter() - t0, 2)
 
         cm = confusion_matrix(y_test, preds).tolist()

@@ -15,6 +15,7 @@ __pycache__/
 *.sqlite
 *.sqlite3
 data/uploads/
+data/image_samples/
 
 # IDE settings
 .vscode/

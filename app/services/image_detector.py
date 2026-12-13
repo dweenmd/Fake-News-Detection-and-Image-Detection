@@ -342,6 +342,10 @@ class ImageDetectorService:
             )
 
         if anomaly_flagged:
+            if not detected_anomalies:
+                detected_anomalies.append(
+                    "ML image forensics classifier flagged statistical edge, color, or compression pattern anomaly."
+                )
             manipulation_indicators.append(
                 "Error Level Analysis indicates localized compression inconsistency that warrants manual visual inspection."
             )
