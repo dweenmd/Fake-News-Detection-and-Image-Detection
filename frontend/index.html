@@ -139,16 +139,15 @@
             <span>Hybrid ML • Live News • Media Forensics</span>
           </div>
           <h1 class="text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text-main)] leading-tight">
-            Verify News, Images &amp; Videos
+            Verify News &amp; Images
           </h1>
           <p class="text-sm sm:text-base text-[var(--text-muted)] leading-relaxed">
-            Bilingual English &amp; Bangla fake news detection, AI-image forensics, and recycled media checks.
+            Bilingual English &amp; Bangla fake news detection, live article verification, and AI-image forensics.
           </p>
           <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-medium text-[var(--text-secondary)]">
             <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">120K+ EN &amp; 58K+ BN Models</span>
             <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">Google News Live Sources</span>
             <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">ViT + ELA Image Forensics</span>
-            <span class="px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)]">Video Key-Frames</span>
           </div>
         </div>
 
@@ -235,15 +234,19 @@
               type="button"
               role="tab"
               aria-selected="false"
+              aria-disabled="true"
+              disabled
               data-tab="video"
               id="tabBtnVideo"
-              class="vf-tab-btn"
+              title="Future Implementation — Video Key-Frame Forensics"
+              class="vf-tab-btn opacity-55 cursor-not-allowed select-none"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="23 7 16 12 23 17 23 7" />
-                <rect width="15" height="14" x="1" y="5" rx="2" ry="2" />
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
               <span>Video Key-Frames</span>
+              <span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-semibold uppercase tracking-wide bg-[var(--bg-muted)] text-[var(--text-muted)]">Future</span>
             </button>
           </div>
 
@@ -948,9 +951,6 @@
           <button type="button" class="vf-filter-item" data-history-type="image">
             <span>Images</span>
           </button>
-          <button type="button" class="vf-filter-item" data-history-type="video">
-            <span>Videos</span>
-          </button>
         </aside>
 
         <!-- Main History List Panel -->
@@ -1043,9 +1043,12 @@
             <p class="font-semibold text-[var(--text-main)]">3. Image Forensics</p>
             <p class="text-[var(--text-secondary)]">ELA + 9-feature RandomForest, Vision Transformer AI check, &amp; dHash.</p>
           </div>
-          <div class="vf-card-subtle p-3.5 space-y-1">
-            <p class="font-semibold text-[var(--text-main)]">4. Video Key-Frames</p>
-            <p class="text-[var(--text-secondary)]">OpenCV frame extraction with per-frame AI &amp; origin checks.</p>
+          <div class="vf-card-subtle p-3.5 space-y-1 opacity-75">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-semibold text-[var(--text-main)]">4. Video Key-Frames</p>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-[var(--bg-muted)] text-[var(--text-muted)]">Future</span>
+            </div>
+            <p class="text-[var(--text-secondary)]">Planned future scope: OpenCV frame extraction with per-frame AI &amp; origin checks.</p>
           </div>
         </div>
       </div>

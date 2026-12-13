@@ -1473,7 +1473,7 @@
     if (dom.tabBtnText) dom.tabBtnText.addEventListener("click", () => switchTab("text"));
     if (dom.tabBtnUrl) dom.tabBtnUrl.addEventListener("click", () => switchTab("url"));
     if (dom.tabBtnImage) dom.tabBtnImage.addEventListener("click", () => switchTab("image"));
-    if (dom.tabBtnVideo) dom.tabBtnVideo.addEventListener("click", () => switchTab("video"));
+    // Video Key-Frames tab is intentionally locked as Future Implementation
 
     // Text inputs & samples
     if (dom.textClaimInput) {
