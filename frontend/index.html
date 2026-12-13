@@ -587,150 +587,93 @@
         </div>
 
       </div>
-
-      <!-- Compact 4-Status Verdict Guide -->
-      <div class="mt-5 vf-card p-4 sm:p-5">
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Verdict Guide</h2>
-          <span class="text-[11px] text-[var(--text-muted)]">How to read results</span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-          <div class="vf-card-subtle p-3 space-y-1">
-            <span class="status-supported inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Supported • Likely Real</span>
-            <p class="text-[var(--text-secondary)] leading-snug">Confirmed by ML classifier &amp; trusted news/archive sources, or clean media.</p>
-          </div>
-          <div class="vf-card-subtle p-3 space-y-1">
-            <span class="status-false inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">False • Fake / AI</span>
-            <p class="text-[var(--text-secondary)] leading-snug">Fake news pattern, debunked by fact-checkers, or AI-generated image/video.</p>
-          </div>
-          <div class="vf-card-subtle p-3 space-y-1">
-            <span class="status-misleading inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Misleading • Out of Context</span>
-            <p class="text-[var(--text-secondary)] leading-snug">Old/recycled photo reused for a new claim, or mixed conflicting evidence.</p>
-          </div>
-          <div class="vf-card-subtle p-3 space-y-1">
-            <span class="status-unverified inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Unverified • Needs Review</span>
-            <p class="text-[var(--text-secondary)] leading-snug">Not enough corroborating evidence or borderline confidence; inspect manually.</p>
-          </div>
-        </div>
-      </div>
     </section>
 
 
     <!-- ============================================================
-         VIEW 2: VERIFICATION RESULT REPORT
+         VIEW 2: VERIFICATION RESULT REPORT (MINIMAL & CLEAN)
          ============================================================ -->
-    <section id="viewResult" class="hidden max-w-4xl mx-auto space-y-5">
+    <section id="viewResult" class="hidden max-w-4xl mx-auto space-y-4">
 
       <!-- Top Back Navigation & Metadata Strip -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           id="resultBackHomeBtn"
-          class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
+          class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
         >
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m15 18-6-6 6-6" />
           </svg>
-          <span>Back to Home</span>
+          <span>Back</span>
         </button>
 
-        <div class="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-          <span id="resTypeBadge" class="px-2.5 py-1 rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] font-medium uppercase tracking-wide"></span>
+        <div class="flex items-center gap-2.5 text-xs text-[var(--text-muted)]">
+          <span id="resTypeBadge" class="px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-secondary)] font-semibold uppercase tracking-wider text-[11px]"></span>
           <span id="resTimestamp"></span>
         </div>
       </div>
 
-      <!-- Unified Verification Report Card (Matches Reference Result Layout) -->
-      <div class="vf-card p-5 sm:p-6 space-y-5">
+      <!-- Unified Minimal Verification Report Card -->
+      <div class="vf-card p-5 sm:p-7 space-y-6">
 
-        <!-- A. Verdict Header -->
-        <div class="space-y-4">
-          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-[var(--bg-muted)] text-xs font-medium text-[var(--text-secondary)]">
-            <span>Verification Result</span>
-          </div>
-
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <!-- Verdict Status & Predicted Class -->
-            <div class="flex items-start sm:items-center gap-4">
-              <div id="resVerdictIconWrap" class="w-14 h-14 rounded-full flex items-center justify-center shrink-0">
-                <span id="resVerdictIconSvg"></span>
-              </div>
-              <div class="space-y-1">
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <h2 id="resVerdictLabel" class="text-2xl sm:text-3xl font-bold tracking-tight"></h2>
-                  <span id="resPredictedClassBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
-                </div>
-                <p id="resVerdictSubtitle" class="text-sm text-[var(--text-secondary)] leading-relaxed"></p>
-              </div>
+        <!-- A. Clean Verdict Header -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--card-border)]">
+          <div class="flex items-start sm:items-center gap-4">
+            <div id="resVerdictIconWrap" class="w-12 h-12 rounded-full flex items-center justify-center shrink-0">
+              <span id="resVerdictIconSvg"></span>
             </div>
-
-            <!-- Confidence Score Box -->
-            <div class="vf-card-subtle px-5 py-3.5 text-left sm:text-right shrink-0 min-w-[160px]">
-              <p class="text-xs font-medium text-[var(--text-muted)]">Confidence Score</p>
-              <p id="resConfidenceValue" class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)] mt-0.5"></p>
-              <p id="resConfidenceNote" class="text-[11px] text-[var(--text-muted)] mt-0.5"></p>
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="resVerdictLabel" class="text-xl sm:text-2xl font-bold tracking-tight"></h2>
+                <span id="resPredictedClassBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"></span>
+              </div>
+              <p id="resVerdictSubtitle" class="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed"></p>
             </div>
           </div>
 
-          <!-- Submitted Content Display -->
-          <div class="vf-card-subtle p-4 space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-              <span class="font-medium">Submitted Content</span>
-              <span id="resDetectedLanguage" class="font-medium text-[var(--text-secondary)]"></span>
-            </div>
-            <p id="resSubmittedContent" class="text-sm sm:text-base font-medium text-[var(--text-main)] leading-relaxed break-words"></p>
-            <div id="resKeywordsWrap" class="hidden flex flex-wrap items-center gap-1.5 pt-1"></div>
+          <!-- Minimal Confidence Score -->
+          <div class="sm:text-right shrink-0 pl-16 sm:pl-0">
+            <p class="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">Confidence</p>
+            <p id="resConfidenceValue" class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)]"></p>
+            <p id="resConfidenceNote" class="text-[11px] text-[var(--text-muted)]"></p>
           </div>
         </div>
 
-        <!-- B. Evidence Overview + Key Insights / AI Explanation -->
-        <div id="resEvidenceInsightsRow" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Submitted Content Strip -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <span class="font-semibold">Submitted Input</span>
+            <span id="resDetectedLanguage" class="normal-case tracking-normal font-medium text-[var(--text-secondary)]"></span>
+          </div>
+          <p id="resSubmittedContent" class="text-sm sm:text-base font-medium text-[var(--text-main)] leading-relaxed break-words"></p>
+          <div id="resKeywordsWrap" class="hidden flex flex-wrap items-center gap-1.5 pt-1"></div>
+        </div>
 
-          <!-- Evidence Overview (3 Stat Tiles) -->
-          <div class="lg:col-span-6 vf-card-subtle p-4 space-y-3">
-            <h3 class="text-sm font-semibold text-[var(--text-main)]">Evidence Overview</h3>
-            <div class="grid grid-cols-3 gap-2.5">
-              <div class="vf-tile-support rounded-lg p-3 text-center space-y-1.5">
-                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                  </svg>
-                </span>
-                <p id="resSupportingCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
-                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Supporting Sources</p>
+        <!-- B. Minimal Evidence Counters + Key Insights -->
+        <div id="resEvidenceInsightsRow" class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+          <div class="lg:col-span-5 vf-card-subtle p-4 flex flex-col justify-between space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Evidence Summary</h3>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="vf-tile-support rounded-lg py-2.5 px-2 text-center">
+                <p id="resSupportingCount" class="text-xl font-bold text-emerald-700 dark:text-emerald-400">0</p>
+                <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Supporting</p>
               </div>
-
-              <div class="vf-tile-contradict rounded-lg p-3 text-center space-y-1.5">
-                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="m15 9-6 6" /><path d="m9 9 6 6" />
-                  </svg>
-                </span>
-                <p id="resContradictingCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
-                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Contradicting Sources</p>
+              <div class="vf-tile-contradict rounded-lg py-2.5 px-2 text-center">
+                <p id="resContradictingCount" class="text-xl font-bold text-red-700 dark:text-red-400">0</p>
+                <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Contradicting</p>
               </div>
-
-              <div class="vf-tile-unverified rounded-lg p-3 text-center space-y-1.5">
-                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)]">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="16" x2="12" y2="12" />
-                    <line x1="12" y1="8" x2="12.01" y2="8" />
-                  </svg>
-                </span>
+              <div class="vf-tile-unverified rounded-lg py-2.5 px-2 text-center">
                 <p id="resUnverifiedCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
-                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Unverified Details</p>
+                <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Unverified</p>
               </div>
             </div>
           </div>
 
-          <!-- AI Explanation & Key Insights -->
-          <div class="lg:col-span-6 vf-card-subtle p-4 space-y-2.5">
-            <h3 class="text-sm font-semibold text-[var(--text-main)]">Key Insights &amp; AI Explanation</h3>
+          <div class="lg:col-span-7 vf-card-subtle p-4 space-y-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Key Insights</h3>
             <p id="resAiExplanation" class="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed"></p>
-            <ul id="resKeyInsightsList" class="space-y-1.5 pt-0.5 text-xs sm:text-sm text-[var(--text-secondary)]"></ul>
+            <ul id="resKeyInsightsList" class="space-y-1 pt-0.5 text-xs text-[var(--text-secondary)]"></ul>
           </div>
         </div>
 
@@ -834,51 +777,58 @@
             </div>
           </div>
 
-          <!-- Structured Forensic Analysis -->
-          <div class="pt-4 border-t border-[var(--card-border)] space-y-4">
-            <h4 class="text-base font-semibold text-[var(--text-main)]">Forensic Analysis</h4>
+          <!-- Collapsible Detailed ELA Metrics & EXIF Metadata (keeps Result page minimal) -->
+          <details class="vf-card-subtle p-4 group">
+            <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <span>Detailed ELA Metrics, Anomalies &amp; EXIF Metadata</span>
+              <svg class="w-4 h-4 text-[var(--text-muted)] transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div class="vf-card-subtle p-3">
-                <p class="text-[var(--text-muted)]">Image Dimensions</p>
-                <p id="resImgDimensions" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+            <div class="mt-4 pt-4 border-t border-[var(--card-border)] space-y-4">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+                  <p class="text-[var(--text-muted)]">Dimensions</p>
+                  <p id="resImgDimensions" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+                </div>
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+                  <p class="text-[var(--text-muted)]">Format / Quality</p>
+                  <p id="resImgFormat" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+                </div>
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+                  <p class="text-[var(--text-muted)]">Mean Error</p>
+                  <p id="resImgElaMean" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+                </div>
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+                  <p class="text-[var(--text-muted)]">Peak Error</p>
+                  <p id="resImgElaMax" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+                </div>
               </div>
-              <div class="vf-card-subtle p-3">
-                <p class="text-[var(--text-muted)]">Format / Quality</p>
-                <p id="resImgFormat" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3.5 space-y-1.5">
+                  <p class="font-semibold text-[var(--text-main)]">Detected Anomalies</p>
+                  <ul id="resImgAnomaliesList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
+                </div>
+
+                <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3.5 space-y-1.5">
+                  <p class="font-semibold text-[var(--text-main)]">Manipulation Indicators</p>
+                  <ul id="resImgIndicatorsList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
+                </div>
               </div>
-              <div class="vf-card-subtle p-3">
-                <p class="text-[var(--text-muted)]">Mean Error Residual</p>
-                <p id="resImgElaMean" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+
+              <div class="space-y-1.5 text-xs">
+                <p class="font-semibold text-[var(--text-main)]">EXIF / File Metadata</p>
+                <div id="resImgMetadataList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[var(--text-secondary)]"></div>
               </div>
-              <div class="vf-card-subtle p-3">
-                <p class="text-[var(--text-muted)]">Peak Error Residual</p>
-                <p id="resImgElaMax" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+
+              <div class="vf-pill-soft-blue rounded-lg p-3 text-xs leading-relaxed">
+                <p class="font-semibold text-[var(--text-main)]">Forensic Assessment</p>
+                <p id="resImgAssessment" class="text-[var(--text-secondary)] mt-0.5"></p>
               </div>
             </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
-              <div class="vf-card-subtle p-4 space-y-2">
-                <p class="font-semibold text-[var(--text-main)]">Compression &amp; Detected Anomalies</p>
-                <ul id="resImgAnomaliesList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
-              </div>
-
-              <div class="vf-card-subtle p-4 space-y-2">
-                <p class="font-semibold text-[var(--text-main)]">Possible Manipulation Indicators</p>
-                <ul id="resImgIndicatorsList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
-              </div>
-            </div>
-
-            <div class="vf-card-subtle p-4 space-y-2 text-xs sm:text-sm">
-              <p class="font-semibold text-[var(--text-main)]">Image Metadata (EXIF / Header)</p>
-              <div id="resImgMetadataList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[var(--text-secondary)]"></div>
-            </div>
-
-            <div class="vf-pill-soft-blue rounded-lg p-3.5 text-xs leading-relaxed">
-              <p class="font-semibold text-[var(--text-main)]">Overall Forensic Assessment</p>
-              <p id="resImgAssessment" class="text-[var(--text-secondary)] mt-1"></p>
-            </div>
-          </div>
+          </details>
         </div>
 
         <!-- VIDEO KEY-FRAMES REPORT SECTION -->
@@ -928,6 +878,32 @@
             </svg>
             <span>Check Another Claim</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Compact Verdict Guide (on Result Page) -->
+      <div class="vf-card p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Verdict Guide</h3>
+          <span class="text-[11px] text-[var(--text-muted)]">What each status means</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div class="vf-card-subtle p-2.5 space-y-1">
+            <span class="status-supported inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Supported • Real</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Confirmed by ML &amp; trusted sources, or clean media.</p>
+          </div>
+          <div class="vf-card-subtle p-2.5 space-y-1">
+            <span class="status-false inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">False • Fake / AI</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Fake news pattern, debunked claim, or AI-generated media.</p>
+          </div>
+          <div class="vf-card-subtle p-2.5 space-y-1">
+            <span class="status-misleading inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Misleading</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Old/recycled photo reused out of context, or mixed evidence.</p>
+          </div>
+          <div class="vf-card-subtle p-2.5 space-y-1">
+            <span class="status-unverified inline-block px-2 py-0.5 rounded-full font-semibold text-[11px]">Unverified</span>
+            <p class="text-[var(--text-secondary)] leading-snug">Insufficient evidence or borderline score; review manually.</p>
+          </div>
         </div>
       </div>
 
