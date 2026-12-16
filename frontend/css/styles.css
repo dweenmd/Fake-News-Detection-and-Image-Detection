@@ -395,6 +395,21 @@ body {
   }
 }
 
+@media (max-width: 380px) {
+  .vf-nav-link {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.1rem;
+  }
+  .vf-theme-switch {
+    gap: 0.125rem;
+    padding: 0.15rem 0.2rem;
+  }
+  .vf-theme-knob {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+}
+
 .vf-logo-badge {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
