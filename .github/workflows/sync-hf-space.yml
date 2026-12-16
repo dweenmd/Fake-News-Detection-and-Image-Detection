@@ -1,0 +1,58 @@
+name: Sync Backend to Hugging Face Space
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  sync-to-hf-space:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to Hugging Face Space (if configured)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_REPO: ${{ vars.HF_SPACE_REPO }}
+        run: |
+          if [ -z "$HF_SPACE_REPO" ] || [ -z "$HF_TOKEN" ]; then
+            echo "Skipping HF Space sync: set GitHub Secret HF_TOKEN and Variable HF_SPACE_REPO to enable auto-deploy."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b hf-space-sync
+
+          # Prepend Hugging Face Space Docker YAML frontmatter at column 0 if absent
+          python3 - << 'PY'
+          from pathlib import Path
+          readme = Path("README.md")
+          text = readme.read_text(encoding="utf-8") if readme.exists() else ""
+          if not text.lstrip().startswith("---\n"):
+              header = (
+                  "---\n"
+                  "title: Fake News Detection and Image Detection\n"
+                  "emoji: 🛡️\n"
+                  "colorFrom: indigo\n"
+                  "colorTo: blue\n"
+                  "sdk: docker\n"
+                  "app_port: 7860\n"
+                  "pinned: false\n"
+                  "---\n\n"
+              )
+              readme.write_text(header + text, encoding="utf-8")
+          PY
+
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "chore(hf): add Space Docker metadata header"
+          fi
+
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_REPO}" hf-space-sync:main

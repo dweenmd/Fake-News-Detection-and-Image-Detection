@@ -1,0 +1,26 @@
+# Virtual environments & caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Git & local secrets
+.git/
+.gitignore
+.env
+.vscode/
+
+# Large model weights & datasets (downloaded at startup via HF_MODEL_REPO)
+*.joblib
+*.csv
+*.db
+*.sqlite
+*.sqlite3
+data/uploads/
+data/image_samples/
+
+# Local documentation & reports
+local_docs/
+project_reports/

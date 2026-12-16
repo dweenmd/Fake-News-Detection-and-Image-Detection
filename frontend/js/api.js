@@ -11,10 +11,19 @@
     if (global.location.protocol === "file:") {
       return "http://127.0.0.1:8000";
     }
-    if (DEV_STATIC_PORTS.has(global.location.port)) {
+    const host = global.location.hostname;
+    const isLocalHost = host === "localhost" || host === "127.0.0.1";
+    if (isLocalHost && DEV_STATIC_PORTS.has(global.location.port)) {
       return "http://127.0.0.1:8000";
     }
-    return "";
+    if (isLocalHost) {
+      return "";
+    }
+    const configured =
+      global.VERIFACT_CONFIG && typeof global.VERIFACT_CONFIG.API_BASE === "string"
+        ? global.VERIFACT_CONFIG.API_BASE.trim().replace(/\/+$/, "")
+        : "";
+    return configured;
   }
 
   const API_BASE = resolveApiBase();
