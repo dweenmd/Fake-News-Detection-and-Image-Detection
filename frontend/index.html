@@ -1090,6 +1090,52 @@
     </div>
   </footer>
 
+  <!-- Floating API Wakeup Banner (for Render cold starts) -->
+  <div
+    id="serverWakeupBanner"
+    role="status"
+    aria-live="polite"
+    class="hidden fixed bottom-5 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] max-w-sm vf-card p-3.5 sm:p-4 shadow-xl border border-[var(--card-border)] transition-all duration-300"
+  >
+    <div class="flex items-start gap-3">
+      <div id="serverWakeupIconWrap" class="mt-0.5 shrink-0 w-8 h-8 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+        <svg id="serverWakeupSpinner" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="round" d="M12 3a9 9 0 1 0 9 9" />
+        </svg>
+      </div>
+      <div class="min-w-0 flex-1 space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <p id="serverWakeupTitle" class="text-xs sm:text-sm font-semibold text-[var(--text-main)] truncate">
+            Waking up API server...
+          </p>
+          <span id="serverWakeupElapsed" class="text-[11px] font-mono text-[var(--text-muted)] shrink-0">0s</span>
+        </div>
+        <p id="serverWakeupSubtitle" class="text-[11px] sm:text-xs text-[var(--text-muted)] leading-relaxed">
+          Render backend is starting from sleep. Please wait a few seconds before testing.
+        </p>
+        <div id="serverWakeupActions" class="hidden pt-1">
+          <button
+            type="button"
+            id="serverWakeupRetryBtn"
+            class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[var(--bg-subtle)] border border-[var(--card-border)] text-[var(--text-main)] hover:opacity-90 transition-opacity"
+          >
+            Retry Connection
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        id="serverWakeupCloseBtn"
+        aria-label="Dismiss server status notice"
+        class="shrink-0 p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
   <!-- Modular Frontend Scripts -->
   <script src="js/background-engine.js"></script>
   <script src="js/config.js"></script>

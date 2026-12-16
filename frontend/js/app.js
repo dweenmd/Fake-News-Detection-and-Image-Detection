@@ -294,13 +294,111 @@
   }
 
   // =========================================================
-  // HEALTH & ABOUT HYDRATION
+  // HEALTH & ABOUT HYDRATION (with Render Cold-Start Banner)
   // =========================================================
+  let wakeupBannerDismissed = false;
+  let wakeupHideTimer = null;
+
+  function showWakeupBanner(mode, elapsedSec = 0) {
+    if (!dom.serverWakeupBanner || (wakeupBannerDismissed && mode === "waking")) return;
+
+    if (wakeupHideTimer) {
+      window.clearTimeout(wakeupHideTimer);
+      wakeupHideTimer = null;
+    }
+
+    dom.serverWakeupBanner.classList.remove("hidden");
+
+    if (dom.serverWakeupElapsed) {
+      dom.serverWakeupElapsed.textContent = `${Math.max(0, Math.floor(elapsedSec))}s`;
+    }
+
+    if (mode === "waking") {
+      if (dom.serverWakeupIconWrap) {
+        dom.serverWakeupIconWrap.className =
+          "mt-0.5 shrink-0 w-8 h-8 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center";
+      }
+      if (dom.serverWakeupSpinner) dom.serverWakeupSpinner.classList.add("animate-spin");
+      if (dom.serverWakeupTitle) dom.serverWakeupTitle.textContent = "Waking up API server...";
+      if (dom.serverWakeupSubtitle) {
+        dom.serverWakeupSubtitle.textContent =
+          "Render backend is starting from sleep. Please wait 15–50s before running a check.";
+      }
+      if (dom.serverWakeupActions) dom.serverWakeupActions.classList.add("hidden");
+    } else if (mode === "ready") {
+      if (dom.serverWakeupIconWrap) {
+        dom.serverWakeupIconWrap.className =
+          "mt-0.5 shrink-0 w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center";
+      }
+      if (dom.serverWakeupSpinner) dom.serverWakeupSpinner.classList.remove("animate-spin");
+      if (dom.serverWakeupTitle) dom.serverWakeupTitle.textContent = "API Server Ready";
+      if (dom.serverWakeupSubtitle) {
+        dom.serverWakeupSubtitle.textContent = "All verification engines are online. You can run checks now.";
+      }
+      if (dom.serverWakeupActions) dom.serverWakeupActions.classList.add("hidden");
+      wakeupHideTimer = window.setTimeout(() => {
+        if (dom.serverWakeupBanner) dom.serverWakeupBanner.classList.add("hidden");
+      }, 2800);
+    } else if (mode === "offline") {
+      if (dom.serverWakeupIconWrap) {
+        dom.serverWakeupIconWrap.className =
+          "mt-0.5 shrink-0 w-8 h-8 rounded-lg bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center";
+      }
+      if (dom.serverWakeupSpinner) dom.serverWakeupSpinner.classList.remove("animate-spin");
+      if (dom.serverWakeupTitle) dom.serverWakeupTitle.textContent = "API Server Offline";
+      if (dom.serverWakeupSubtitle) {
+        dom.serverWakeupSubtitle.textContent =
+          "Could not reach the backend after waiting. Click retry to wake it up.";
+      }
+      if (dom.serverWakeupActions) dom.serverWakeupActions.classList.remove("hidden");
+    }
+  }
+
   async function refreshHealthStatus() {
     if (!dom.navHealthDot || !dom.navHealthLabel) return;
+    wakeupBannerDismissed = false;
+
+    const startedAt = Date.now();
+    let bannerShown = false;
+
+    dom.navHealthDot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
+    dom.navHealthLabel.textContent = "Waking up...";
+
+    const showTimer = window.setTimeout(() => {
+      bannerShown = true;
+      showWakeupBanner("waking", (Date.now() - startedAt) / 1000);
+    }, 1200);
+
+    const elapsedInterval = window.setInterval(() => {
+      if (bannerShown && dom.serverWakeupElapsed) {
+        dom.serverWakeupElapsed.textContent = `${Math.floor((Date.now() - startedAt) / 1000)}s`;
+      }
+    }, 1000);
+
+    const maxWaitMs = 90000;
+    let lastData = null;
+
     try {
-      const data = await window.VerifactApi.getHealth();
-      const m = (data && data.models_status) || {};
+      while (Date.now() - startedAt < maxWaitMs) {
+        try {
+          lastData = await window.VerifactApi.getHealth(20000);
+          break;
+        } catch {
+          if (Date.now() - startedAt >= maxWaitMs) break;
+          if (!bannerShown && Date.now() - startedAt >= 1200) {
+            bannerShown = true;
+            showWakeupBanner("waking", (Date.now() - startedAt) / 1000);
+          }
+          await new Promise((r) => window.setTimeout(r, 2500));
+        }
+      }
+    } finally {
+      window.clearTimeout(showTimer);
+      window.clearInterval(elapsedInterval);
+    }
+
+    if (lastData) {
+      const m = (lastData && lastData.models_status) || {};
       const allTextReady = Boolean(m.english_model_loaded && m.bangla_model_loaded);
       const partialReady = Boolean(m.image_model_loaded || m.english_model_loaded || m.bangla_model_loaded);
 
@@ -314,9 +412,15 @@
         dom.navHealthDot.className = "w-2 h-2 rounded-full bg-amber-500";
         dom.navHealthLabel.textContent = "Retrieval Mode";
       }
-    } catch {
+
+      if (bannerShown && !wakeupBannerDismissed) {
+        showWakeupBanner("ready", (Date.now() - startedAt) / 1000);
+      }
+    } else {
       dom.navHealthDot.className = "w-2 h-2 rounded-full bg-red-500";
       dom.navHealthLabel.textContent = "API Offline";
+      wakeupBannerDismissed = false;
+      showWakeupBanner("offline", (Date.now() - startedAt) / 1000);
     }
   }
 
@@ -1468,6 +1572,17 @@
     if (dom.navHistoryBtn) dom.navHistoryBtn.addEventListener("click", () => switchView("history"));
     if (dom.navAboutBtn) dom.navAboutBtn.addEventListener("click", () => switchView("about"));
     if (dom.navHealthBtn) dom.navHealthBtn.addEventListener("click", () => switchView("about"));
+    if (dom.serverWakeupCloseBtn) {
+      dom.serverWakeupCloseBtn.addEventListener("click", () => {
+        wakeupBannerDismissed = true;
+        if (dom.serverWakeupBanner) dom.serverWakeupBanner.classList.add("hidden");
+      });
+    }
+    if (dom.serverWakeupRetryBtn) {
+      dom.serverWakeupRetryBtn.addEventListener("click", () => {
+        refreshHealthStatus();
+      });
+    }
 
     // Modality tabs
     if (dom.tabBtnText) dom.tabBtnText.addEventListener("click", () => switchTab("text"));
@@ -1741,6 +1856,9 @@
       "historySearchInput", "historyStatusSelect", "clearHistoryBtn", "clearHistoryLabel",
       "historyListContainer", "historyCountSummary", "historyPagination",
       "aboutVersionBadge", "aboutComponentsGrid", "aboutTechStack",
+      "serverWakeupBanner", "serverWakeupIconWrap", "serverWakeupSpinner",
+      "serverWakeupTitle", "serverWakeupElapsed", "serverWakeupSubtitle",
+      "serverWakeupActions", "serverWakeupRetryBtn", "serverWakeupCloseBtn",
     ].forEach((id) => {
       dom[id] = $(id);
     });

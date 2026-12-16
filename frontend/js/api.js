@@ -90,8 +90,8 @@
 
     resolveAssetUrl,
 
-    getHealth() {
-      return requestJson("/api/v1/health", { method: "GET" }, 35000);
+    getHealth(timeoutMs = 20000) {
+      return requestJson("/api/v1/health", { method: "GET" }, timeoutMs);
     },
 
     getAboutInfo() {
@@ -106,7 +106,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, language }),
         },
-        30000
+        60000
       );
     },
 
@@ -118,7 +118,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url, language }),
         },
-        30000
+        45000
       );
     },
 
@@ -130,7 +130,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url, language }),
         },
-        45000
+        65000
       );
     },
 
@@ -147,7 +147,7 @@
           method: "POST",
           body: formData,
         },
-        45000
+        65000
       );
     },
 
