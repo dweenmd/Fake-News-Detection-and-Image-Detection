@@ -234,7 +234,7 @@ python scripts/hf_models.py upload --repo dweenmd/verifact-models --private
    - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
    - **Health Check Path:** `/health`
 2. Add **Environment Variables**:
-   - `PYTHON_VERSION` = `3.11.9`
+   - `PYTHON_VERSION` = `3.12.10`
    - `HF_MODEL_REPO` = `dweenmd/verifact-models`
    - `HF_TOKEN` = your Hugging Face token (required since the model repo is private)
    - `HF_DOWNLOAD_DATASETS` = `false`
