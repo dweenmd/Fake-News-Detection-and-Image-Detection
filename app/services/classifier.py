@@ -25,6 +25,17 @@ def detect_language(text: str) -> str:
     return "bn" if (bn_count / (bn_count + en_count)) >= 0.30 else "en"
 
 
+SENSATIONAL_EN_TRIGGERS = (
+    "breaking", "secretly", "exposed", "shocking",
+    "they don't want you to know", "miracle", "conspiracy", "unbelievable"
+)
+SENSATIONAL_BN_TRIGGERS = (
+    "ভাইরাল", "ফাঁস", "গোপন", "অবাক হবেন", "তোলপাড়",
+    "গুজব", "ষড়যন্ত্র", "মাত্র ৩ দিনে", "চমকে যাবেন", "বিস্ময়কর",
+    "জাদুকরী", "চিরতরে", "রাতারাতি", "১০০% গ্যারান্টি",
+)
+
+
 def extract_stylometric_patterns(text: str, lang_code: str) -> List[str]:
     """Extracts surface-level clickbait, sensationalist, and stylometric patterns."""
     reasons = []
@@ -36,19 +47,11 @@ def extract_stylometric_patterns(text: str, lang_code: str) -> List[str]:
         caps_words = [w for w in text.split() if len(w) >= 4 and w.isupper()]
         if len(caps_words) >= 2:
             reasons.append(f"Heavy ALL-CAPS emphasis detected ({', '.join(caps_words[:3])}).")
-        en_triggers = [
-            "breaking", "secretly", "exposed", "shocking",
-            "they don't want you to know", "miracle", "conspiracy", "unbelievable"
-        ]
-        found = [t for t in en_triggers if t in text.lower()]
+        found = [t for t in SENSATIONAL_EN_TRIGGERS if t in text.lower()]
         if found:
             reasons.append(f"Clickbait/sensational phrasing detected: {', '.join(found)}.")
     else:
-        bn_triggers = [
-            "ভাইরাল", "ফাঁস", "গোপন", "অবাক হবেন", "তোলপাড়",
-            "গুজব", "ষড়যন্ত্র", "মাত্র ৩ দিনে", "চমকে যাবেন", "বিস্ময়কর"
-        ]
-        found = [t for t in bn_triggers if t in text]
+        found = [t for t in SENSATIONAL_BN_TRIGGERS if t in text]
         if found:
             reasons.append(f"Bangla clickbait/rumor keywords detected: {', '.join(found)}.")
 

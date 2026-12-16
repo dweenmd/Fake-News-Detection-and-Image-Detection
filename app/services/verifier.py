@@ -11,7 +11,12 @@ from urllib.parse import urlparse
 
 from app.core.config import settings
 from app.services.ai_image_detector import AIImageDetectorService
-from app.services.classifier import ClassifierService, detect_language
+from app.services.classifier import (
+    ClassifierService,
+    SENSATIONAL_BN_TRIGGERS,
+    SENSATIONAL_EN_TRIGGERS,
+    detect_language,
+)
 from app.services.database import VerificationDatabase
 from app.services.fact_check import FactCheckService
 from app.services.image_detector import ImageDetectorService
@@ -20,15 +25,6 @@ from app.services.retriever import RetrieverService
 from app.services.reverse_image import ReverseImageService
 from app.services.scraper import ScraperService
 from app.services.video_verifier import VideoKeyframeExtractor
-
-SENSATIONAL_EN_TRIGGERS = (
-    "breaking", "secretly", "exposed", "shocking",
-    "they don't want you to know", "miracle", "conspiracy", "unbelievable"
-)
-SENSATIONAL_BN_TRIGGERS = (
-    "ভাইরাল", "ফাঁস", "গোপন", "অবাক হবেন", "তোলপাড়",
-    "গুজব", "ষড়যন্ত্র", "মাত্র ৩ দিনে", "চমকে যাবেন", "বিস্ময়কর"
-)
 DEBUNK_MARKERS = (
     "fake", "hoax", "false", "debunk", "fact check", "fact-check", "misleading", "rumor",
     "গুজব", "মিথ্যা", "ভুয়া", "ভুয়া", "ফ্যাক্টচেক", "ফ্যাক্ট চেক", "অপপ্রচার"
@@ -116,13 +112,13 @@ class VerificationOrchestrator:
             settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _encode_compact_image_data_url(
+    def _resize_and_encode_image(
         image_bytes: bytes,
-        content_type: Optional[str] = None,
         max_dim: int = 560,
         as_png: bool = False,
-    ) -> str:
-        """Encodes an image into a compact base64 data URL for stateless/browser-cached rendering."""
+        quality: int = 80,
+    ) -> Optional[Tuple[bytes, str]]:
+        """Resizes image proportionally and encodes as JPEG or PNG bytes with MIME type."""
         try:
             from PIL import Image
 
@@ -133,16 +129,35 @@ class VerificationOrchestrator:
                 buf = BytesIO()
                 if as_png:
                     img.convert("RGB").save(buf, format="PNG", optimize=True)
-                    mime = "image/png"
-                else:
-                    img.convert("RGB").save(buf, format="JPEG", quality=80, optimize=True)
-                    mime = "image/jpeg"
-                encoded = base64.b64encode(buf.getvalue()).decode("ascii")
-                return f"data:{mime};base64,{encoded}"
+                    return buf.getvalue(), "image/png"
+                img.convert("RGB").save(buf, format="JPEG", quality=quality, optimize=True)
+                return buf.getvalue(), "image/jpeg"
         except Exception:
+            return None
+
+    @classmethod
+    def _encode_compact_image_data_url(
+        cls,
+        image_bytes: bytes,
+        content_type: Optional[str] = None,
+        max_dim: int = 560,
+        as_png: bool = False,
+    ) -> str:
+        """Encodes an image into a compact base64 data URL for stateless/browser-cached rendering."""
+        resized = cls._resize_and_encode_image(image_bytes, max_dim=max_dim, as_png=as_png)
+        if resized is not None:
+            raw_bytes, mime = resized
+        else:
+            raw_bytes = image_bytes
             mime = content_type or ("image/png" if as_png else "image/jpeg")
-            encoded = base64.b64encode(image_bytes).decode("ascii")
-            return f"data:{mime};base64,{encoded}"
+        encoded = base64.b64encode(raw_bytes).decode("ascii")
+        return f"data:{mime};base64,{encoded}"
+
+    @classmethod
+    def _prepare_lens_jpeg_bytes(cls, image_bytes: bytes) -> bytes:
+        """Produces a JPEG payload sized for Google Lens reverse image search."""
+        resized = cls._resize_and_encode_image(image_bytes, max_dim=1024, as_png=False, quality=85)
+        return resized[0] if resized is not None else image_bytes
 
     def _build_sources_and_overview(
         self, raw_matches: List[Dict[str, Any]], input_text: str
@@ -196,7 +211,11 @@ class VerificationOrchestrator:
         """
         text_lower = input_text.lower()
         triggers = SENSATIONAL_BN_TRIGGERS if lang_code == "bn" else SENSATIONAL_EN_TRIGGERS
-        has_sensational_cues = any(t in text_lower for t in triggers) or input_text.count("!") >= 2
+        matched_triggers = [t for t in triggers if t in text_lower]
+        has_sensational_cues = bool(matched_triggers) or input_text.count("!") >= 2
+        strong_clickbait_framing = (len(matched_triggers) >= 2) or (
+            bool(matched_triggers) and ("!" in input_text or "??" in input_text)
+        )
 
         if not model_loaded or raw_prediction == "Unverified":
             if contradicting > 0 and supporting == 0:
@@ -280,6 +299,16 @@ class VerificationOrchestrator:
                     "Writing pattern and lexical features strongly align with authentic journalism.",
                     f"The trained ML classifier predicted Authentic/Real at {conf_pct}% confidence with no contradicting sources found.",
                 )
+            if supporting == 0 and strong_clickbait_framing:
+                return (
+                    "MISLEADING",
+                    predicted_class,
+                    conf_norm,
+                    conf_pct,
+                    "Sensationalist Clickbait Framing",
+                    "Clickbait or rumor phrasing detected without any corroborating news sources.",
+                    f"Although surface tokens resembled news prose ({conf_pct}%), sensationalist/rumor triggers ({', '.join(matched_triggers[:3])}) appeared with zero corroborating coverage.",
+                )
             return (
                 "UNVERIFIED",
                 predicted_class,
@@ -300,6 +329,16 @@ class VerificationOrchestrator:
                 "Mixed Evidence & Stylistic Red Flags",
                 "Language matches misinformation indicators despite overlap with some published reports.",
                 f"The ML classifier flagged fake/misleading linguistic markers ({conf_pct}% confidence), even though {supporting} source(s) share topical overlap.",
+            )
+        if contradicting > 0:
+            return (
+                "FALSE",
+                predicted_class,
+                conf_norm,
+                conf_pct,
+                "Debunked by Fact-Check & ML Signals",
+                "Retrieved fact-check/source evidence contradicts this claim alongside misinformation markers.",
+                f"Retrieved evidence contains {contradicting} contradicting report(s), corroborated by misinformation signals ({conf_pct}% confidence).",
             )
         if conf_pct >= 60.0:
             return (
@@ -556,6 +595,7 @@ class VerificationOrchestrator:
         content_type: Optional[str],
         quality: int = 90,
         claim_text: Optional[str] = None,
+        public_base_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         t_start = time.perf_counter()
         clean_claim = (claim_text or "").strip() or None
@@ -565,11 +605,34 @@ class VerificationOrchestrator:
         verification_id = uuid.uuid4().hex[:12]
         created_at = _utc_now_iso()
 
-        reverse_image = self.reverse_image_service.analyze(
-            image_bytes=image_bytes,
-            claim_text=clean_claim,
-            exclude_verification_id=verification_id,
-        )
+        # Expose a short-lived public image URL only while SerpAPI Google Lens fetches it,
+        # then remove immediately so stateless deployments accumulate zero files on disk.
+        tmp_lens_path: Optional[Path] = None
+        public_image_url: Optional[str] = None
+        if self.reverse_image_service.serpapi_key and public_base_url:
+            try:
+                settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+                tmp_lens_name = f"_tmp_lens_{verification_id}.jpg"
+                tmp_lens_path = settings.UPLOADS_DIR / tmp_lens_name
+                tmp_lens_path.write_bytes(self._prepare_lens_jpeg_bytes(image_bytes))
+                public_image_url = f"{public_base_url.rstrip('/')}/api/uploads/{tmp_lens_name}"
+            except Exception:
+                tmp_lens_path = None
+                public_image_url = None
+
+        try:
+            reverse_image = self.reverse_image_service.analyze(
+                image_bytes=image_bytes,
+                claim_text=clean_claim,
+                public_image_url=public_image_url,
+                exclude_verification_id=verification_id,
+            )
+        finally:
+            if tmp_lens_path is not None:
+                try:
+                    tmp_lens_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
         # Optional Fact-Check lookup if user also provided a caption/claim with the image
         claim_lang = detect_language(clean_claim) if clean_claim else "en"

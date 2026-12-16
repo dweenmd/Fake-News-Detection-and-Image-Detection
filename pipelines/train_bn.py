@@ -1,12 +1,13 @@
 import os
 import sys
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import joblib
 from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline, FeatureUnion
+from sklearn.pipeline import Pipeline
 from sklearn.metrics import accuracy_score, f1_score, classification_report, confusion_matrix
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -43,7 +44,9 @@ def train_bangla_pipeline():
 
     title_col = "headline" if "headline" in df.columns else "title"
     text_col = "content" if "content" in df.columns else "text"
-    df["full_text"] = (df[title_col].fillna("") + " " + df[text_col].fillna("")).str.strip()
+    df["headline_clean"] = df[title_col].fillna("").astype(str).str.strip()
+    df["content_clean"] = df[text_col].fillna("").astype(str).str.strip()
+    df["full_text"] = (df["headline_clean"] + " " + df["content_clean"]).str.strip()
 
     # Remove empty and duplicate texts to prevent train/test leakage
     df = df[df["full_text"].str.len() > 10].drop_duplicates(subset=["full_text"])
@@ -52,63 +55,70 @@ def train_bangla_pipeline():
     print(f"  - Clean Authentic articles: {(df['label'] == 1).sum()}")
     print(f"  - Clean Fake articles:      {(df['label'] == 0).sum()}")
 
-    X = df["full_text"]
-    y = df["label"]
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    train_df, test_df = train_test_split(
+        df, test_size=0.2, random_state=42, stratify=df["label"]
     )
 
-    print(f"Training Hybrid Word+Char TF-IDF + Logistic Regression on {len(X_train)} samples...")
+    # Augment training set ONLY with standalone headlines so short claims are classified accurately
+    train_full = train_df[["full_text", "label"]].rename(columns={"full_text": "text"})
+    train_hl = train_df[train_df["headline_clean"].str.len() >= 12][["headline_clean", "label"]].rename(
+        columns={"headline_clean": "text"}
+    )
+    aug_train = pd.concat([train_full, train_hl], ignore_index=True).sample(frac=1, random_state=42)
 
-    features = FeatureUnion([
-        ("word_tfidf", TfidfVectorizer(
+    X_train = aug_train["text"]
+    y_train = aug_train["label"]
+    X_test = test_df["full_text"]
+    y_test = test_df["label"]
+
+    print(f"Training Headline-Augmented Bangla TF-IDF + Logistic Regression on {len(X_train)} samples...")
+
+    pipeline = Pipeline([
+        ("tfidf", TfidfVectorizer(
             token_pattern=r"[\u0980-\u09FF\w]+|[!?।]{1,3}",
             max_df=0.85,
             min_df=2,
             ngram_range=(1, 2),
-            max_features=35000,
-            sublinear_tf=True
+            max_features=80000,
+            sublinear_tf=True,
+            dtype=np.float32,
         )),
-        ("char_tfidf", TfidfVectorizer(
-            analyzer="char_wb",
-            ngram_range=(3, 5),
-            min_df=3,
-            max_features=35000,
-            sublinear_tf=True
-        ))
-    ])
-
-    pipeline = Pipeline([
-        ("features", features),
         ("clf", LogisticRegression(
-            C=2.0,
-            max_iter=1000,
-            class_weight="balanced",
-            random_state=42
+            C=3.0,
+            solver="liblinear",
+            max_iter=300,
+            random_state=42,
         ))
     ])
 
     pipeline.fit(X_train, y_train)
 
-    print("\nEvaluating Bangla model performance...")
+    print("\nEvaluating Bangla model performance (Full Articles)...")
     y_pred = pipeline.predict(X_test)
     acc = accuracy_score(y_test, y_pred)
     macro_f1 = f1_score(y_test, y_pred, average="macro")
 
-    print(f"✅ Accuracy:  {acc * 100:.2f}%")
-    print(f"✅ Macro F1:  {macro_f1 * 100:.2f}%\n")
+    print(f"✅ Full-Article Accuracy:  {acc * 100:.2f}%")
+    print(f"✅ Full-Article Macro F1:  {macro_f1 * 100:.2f}%\n")
     print(classification_report(y_test, y_pred, target_names=["Fake (0)", "Authentic (1)"]))
+
+    test_hl = test_df[test_df["headline_clean"].str.len() >= 12]
+    if len(test_hl) > 0:
+        hl_pred = pipeline.predict(test_hl["headline_clean"])
+        hl_acc = accuracy_score(test_hl["label"], hl_pred)
+        hl_f1 = f1_score(test_hl["label"], hl_pred, average="macro")
+        print(f"✅ Headline-Only Accuracy: {hl_acc * 100:.2f}% (Macro F1: {hl_f1 * 100:.2f}%)")
+
     print("Confusion Matrix [[TN, FP], [FN, TP]]:")
     print(confusion_matrix(y_test, y_pred))
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = MODELS_DIR / "fake_news_model_bn.joblib"
-    joblib.dump(pipeline, out_path)
+    joblib.dump(pipeline, out_path, compress=3)
     print(f"\n✅ Saved trained Bangla pipeline to '{out_path}'")
 
     try:
-        joblib.dump(pipeline, BASE_DIR / "fake_news_model_bn.joblib")
+        joblib.dump(pipeline, BASE_DIR / "fake_news_model_bn.joblib", compress=3)
     except Exception:
         pass
 

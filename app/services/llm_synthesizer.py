@@ -74,25 +74,39 @@ class LLMSynthesizerService:
             f"Media Forensics:\n{chr(10).join(media_lines) if media_lines else '- N/A'}\n"
         )
 
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model_name}:generateContent?key={self.api_key}"
-        )
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 260},
         }
 
-        try:
-            resp = requests.post(url, json=payload, timeout=timeout)
-            resp.raise_for_status()
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                return None
-            parts = (candidates[0].get("content") or {}).get("parts") or []
-            text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
-            return text or None
-        except Exception as exc:
-            print(f"[LLMSynthesizerService] Gemini synthesis notice: {exc}")
-            return None
+        candidate_models: List[str] = []
+        for m in (self.model_name, "gemini-flash-latest", "gemini-2.0-flash", "gemini-2.5-flash"):
+            if m and m not in candidate_models:
+                candidate_models.append(m)
+
+        last_exc: Optional[Exception] = None
+        for model_id in candidate_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_id}:generateContent?key={self.api_key}"
+            )
+            try:
+                resp = requests.post(url, json=payload, timeout=timeout)
+                if resp.status_code == 404:
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    return None
+                parts = (candidates[0].get("content") or {}).get("parts") or []
+                text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+                if text:
+                    self.model_name = model_id
+                    return text
+            except Exception as exc:
+                last_exc = exc
+
+        if last_exc is not None:
+            print(f"[LLMSynthesizerService] Gemini synthesis notice: {last_exc}")
+        return None

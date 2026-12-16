@@ -1,7 +1,8 @@
+import os
 from pathlib import Path
 from typing import Optional
 import re
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from app.core.config import settings
@@ -97,12 +98,19 @@ def verify_url(
 
 @router.post("/verify/image", response_model=VerifyResponse, tags=["Verification API"])
 async def verify_image(
+    request: Request,
     file: UploadFile = File(...),
     claim_text: Optional[str] = Form(default=None),
     quality: int = Query(default=90, ge=50, le=98),
     orchestrator: VerificationOrchestrator = Depends(get_orchestrator),
 ):
     image_bytes = await validate_and_read_image(file)
+    public_base_url = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    if not public_base_url:
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        if host and not any(local in host.lower() for local in ("localhost", "127.0.0.1", "testserver")):
+            public_base_url = f"{proto}://{host}"
     try:
         return orchestrator.verify_image(
             image_bytes=image_bytes,
@@ -110,6 +118,7 @@ async def verify_image(
             content_type=file.content_type,
             quality=quality,
             claim_text=claim_text,
+            public_base_url=public_base_url or None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
