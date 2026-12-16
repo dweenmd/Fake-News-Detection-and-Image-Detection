@@ -216,36 +216,38 @@ python -m http.server 3000
 
 ---
 
-## ☁️ Cloud Deployment (Google Cloud Run + Hugging Face Hub + Vercel)
+## ☁️ Cloud Deployment (Render Free + Hugging Face Hub + Vercel)
 
-This project separates **Code (GitHub)**, **Large Models/Datasets (Hugging Face Model Hub)**, **ML Backend (Google Cloud Run)**, and **Static Frontend (Vercel)**.
+This project separates **Code (GitHub)**, **Trained Models (Hugging Face Model Hub)**, **ML Backend (Render Free Web Service, no Docker needed)**, and **Static Frontend (Vercel)**.
 
-### Step 1: Upload Trained Models (and Optional Datasets) to Hugging Face Hub
+### Step 1: Upload Trained Models to Hugging Face Hub
 Create a **Write** token at Hugging Face Settings, then upload from your local machine:
 ```powershell
 $env:HF_TOKEN="hf_your_write_token"
-python scripts/hf_models.py upload --repo <hf-username>/verifact-models --private --include-data
+python scripts/hf_models.py upload --repo dweenmd/verifact-models --private
 ```
-*(Omit `--include-data` for a lightweight deployment using models + live web search only.)*
+*(Add `--include-data` only if deploying on a host with >= 2 GB RAM; omit it for Render Free 512 MB so live web search is used.)*
 
-### Step 2: Deploy Backend to Google Cloud Run
-1. In **Google Cloud Console → Cloud Run → Create Service**, choose **Continuously deploy from a repository** and connect your GitHub repository using the root **`Dockerfile`** (or deploy via Cloud Shell with `gcloud run deploy`).
-2. Configure container resources & scaling:
-   - **Memory:** `2 GiB` (or `4 GiB` if `HF_DOWNLOAD_DATASETS=true`)
-   - **CPU:** `1` or `2` vCPU
-   - **Min instances:** `0` (stays free when idle), **Max instances:** `1`
-   - **Authentication:** Allow unauthenticated invocations (for public web access)
-3. Add **Environment Variables / Secrets**:
-   - `HF_MODEL_REPO` = `<hf-username>/verifact-models`
-   - `HF_TOKEN` = your Hugging Face token (required if your model repo is private)
-   - `HF_DOWNLOAD_DATASETS` = `true` (or `false` for fast cold starts + live web search)
+### Step 2: Deploy Backend to Render (Python 3 — No Docker Needed)
+1. In **Render → New → Web Service** (or **Blueprint** using `render.yaml`), connect your GitHub repository and select **Language: Python 3** (free plan):
+   - **Build Command:** `pip install -r requirements.txt && python scripts/hf_models.py download`
+   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path:** `/health`
+2. Add **Environment Variables**:
+   - `PYTHON_VERSION` = `3.11.9`
+   - `HF_MODEL_REPO` = `dweenmd/verifact-models`
+   - `HF_TOKEN` = your Hugging Face token (required since the model repo is private)
+   - `HF_DOWNLOAD_DATASETS` = `false`
+   - `ENABLE_HF_AI_IMAGE_DETECTOR` = `false`
    - Optional API keys from `.env.example` (`GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`)
 
+*(Note: A `Dockerfile` is also included for Docker-based hosts such as Google Cloud Run, Railway, or a VPS.)*
+
 ### Step 3: Deploy Frontend to Vercel
-1. Set your Cloud Run service URL in `frontend/js/config.js`:
+1. Set your Render backend URL in `frontend/js/config.js`:
    ```js
    window.VERIFACT_CONFIG = {
-     API_BASE: "https://<your-cloud-run-service>.run.app",
+     API_BASE: "https://<your-render-service>.onrender.com",
    };
    ```
 2. Import the GitHub repository in **Vercel** with **Root Directory** set to `frontend` and deploy.

@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 from io import BytesIO
 import threading
 from typing import Any, Dict, List, Optional
@@ -12,12 +13,8 @@ except ImportError:
     ExifTags = None
     PIL_AVAILABLE = False
 
-try:
-    from transformers import pipeline as hf_pipeline
-    TRANSFORMERS_AVAILABLE = True
-except ImportError:
-    hf_pipeline = None
-    TRANSFORMERS_AVAILABLE = False
+hf_pipeline = None
+TRANSFORMERS_AVAILABLE = find_spec("transformers") is not None
 
 
 AI_METADATA_MARKERS = {
@@ -83,6 +80,10 @@ class AIImageDetectorService:
                 return self._hf_clf
             self._hf_load_attempted = True
             try:
+                global hf_pipeline
+                if hf_pipeline is None:
+                    from transformers import pipeline as _hf_pipeline
+                    hf_pipeline = _hf_pipeline
                 self._hf_clf = hf_pipeline("image-classification", model=self.hf_model_name)
                 print(f"[AIImageDetectorService] Loaded HuggingFace AI-image model: {self.hf_model_name}")
             except Exception as exc:

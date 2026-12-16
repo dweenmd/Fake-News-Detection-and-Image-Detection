@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: verifact-ai-backend
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python scripts/hf_models.py download
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: HF_MODEL_REPO
+        value: dweenmd/verifact-models
+      - key: HF_DOWNLOAD_DATASETS
+        value: "false"
+      - key: ENABLE_HF_AI_IMAGE_DETECTOR
+        value: "false"
+      - key: HF_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_FACTCHECK_API_KEY
+        sync: false
+      - key: SERPAPI_KEY
+        sync: false

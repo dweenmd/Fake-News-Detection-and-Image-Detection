@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import joblib
 from sklearn.model_selection import train_test_split
@@ -56,7 +57,14 @@ def train_english_pipeline():
 
     print(f"Training TF-IDF + Logistic Regression on {len(X_train)} samples...")
     pipeline = Pipeline([
-        ("tfidf", TfidfVectorizer(stop_words="english", max_df=0.7, min_df=2, ngram_range=(1, 2))),
+        ("tfidf", TfidfVectorizer(
+            stop_words="english",
+            max_df=0.7,
+            min_df=3,
+            ngram_range=(1, 2),
+            max_features=100000,
+            dtype=np.float32,
+        )),
         ("clf", LogisticRegression(max_iter=1000, C=1.0, random_state=42))
     ])
 
@@ -70,12 +78,12 @@ def train_english_pipeline():
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = MODELS_DIR / "fake_news_model.joblib"
-    joblib.dump(pipeline, out_path)
+    joblib.dump(pipeline, out_path, compress=3)
     print(f"✅ Saved trained pipeline to '{out_path}'")
 
     # Also save in root for legacy backward compatibility
     try:
-        joblib.dump(pipeline, BASE_DIR / "fake_news_model.joblib")
+        joblib.dump(pipeline, BASE_DIR / "fake_news_model.joblib", compress=3)
     except Exception:
         pass
 
