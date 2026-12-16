@@ -668,9 +668,10 @@
     hideHomeError();
     if (!file) return;
 
+    const mimeType = String(file.type || "").toLowerCase();
     const isValidType =
       ALLOWED_IMAGE_EXTS.test(file.name || "") ||
-      ["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type);
+      ["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(mimeType);
     if (!isValidType) {
       showHomeError("Unsupported image format. Please select a JPG, JPEG, PNG, or WEBP file.");
       return;
@@ -1716,6 +1717,35 @@
       });
     });
 
+    async function pasteClipboardTextInto(inputEl, onUpdated) {
+      if (!inputEl) return;
+      hideHomeError();
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          throw new Error("Clipboard read is not available in this browser.");
+        }
+        const clipText = await navigator.clipboard.readText();
+        if (!clipText || !clipText.trim()) {
+          showHomeError("Clipboard is empty. Copy a headline or URL first, then tap Paste.");
+          return;
+        }
+        inputEl.value = clipText.trim();
+        if (onUpdated) onUpdated();
+        inputEl.focus();
+      } catch {
+        inputEl.focus();
+        showHomeError("Clipboard access was blocked by the browser. Tap the input field and paste manually.");
+      }
+    }
+
+    if (dom.pasteTextBtn) {
+      dom.pasteTextBtn.addEventListener("click", () => {
+        pasteClipboardTextInto(dom.textClaimInput, () => {
+          dom.textClaimInput.dispatchEvent(new Event("input"));
+        });
+      });
+    }
+
     if (dom.clearTextBtn) {
       dom.clearTextBtn.addEventListener("click", () => {
         if (dom.textClaimInput) {
@@ -1750,6 +1780,15 @@
         }
       });
     });
+
+    if (dom.pasteUrlBtn) {
+      dom.pasteUrlBtn.addEventListener("click", () => {
+        pasteClipboardTextInto(dom.urlInput, () => {
+          if (dom.urlPreviewCard) dom.urlPreviewCard.classList.add("hidden");
+          updateUrlFeedback();
+        });
+      });
+    }
 
     if (dom.clearUrlBtn) {
       dom.clearUrlBtn.addEventListener("click", () => {
@@ -1812,6 +1851,33 @@
         }
       }
     });
+
+    if (dom.pasteImageBtn) {
+      dom.pasteImageBtn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hideHomeError();
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.read) {
+            throw new Error("Clipboard image read unsupported.");
+          }
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType = (item.types || []).find((t) => t.startsWith("image/"));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              const ext = imgType.split("/")[1] || "png";
+              const file = new File([blob], `pasted_image.${ext}`, { type: imgType });
+              selectImageFile(file);
+              return;
+            }
+          }
+          showHomeError("No image found in clipboard. Copy an image first or tap Choose Image.");
+        } catch {
+          showHomeError("Browser blocked clipboard image access. Use Choose Image or press Ctrl + V.");
+        }
+      });
+    }
 
     if (dom.replaceImageBtn && dom.imageFileInput) {
       dom.replaceImageBtn.addEventListener("click", () => dom.imageFileInput.click());
@@ -1934,9 +2000,9 @@
       "viewHome", "viewResult", "viewHistory", "viewAbout",
       "tabBtnText", "tabBtnUrl", "tabBtnImage", "tabBtnVideo", "detectedLangText",
       "panelText", "panelUrl", "panelImage", "panelVideo",
-      "textClaimInput", "textCharCounter", "clearTextBtn", "analyzeTextBtn",
-      "urlInput", "clearUrlBtn", "urlValidationMsg", "urlPreviewCard", "urlPreviewTitle", "urlPreviewMeta", "urlPreviewSummary", "previewUrlBtn", "analyzeUrlBtn",
-      "imageDropzone", "imageFileInput", "imageClaimInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
+      "textClaimInput", "textCharCounter", "pasteTextBtn", "clearTextBtn", "analyzeTextBtn",
+      "urlInput", "pasteUrlBtn", "clearUrlBtn", "urlValidationMsg", "urlPreviewCard", "urlPreviewTitle", "urlPreviewMeta", "urlPreviewSummary", "previewUrlBtn", "analyzeUrlBtn",
+      "imageDropzone", "imageFileInput", "pasteImageBtn", "imageClaimInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
       "replaceImageBtn", "removeImageBtn", "elaQualitySlider", "elaQualityValue", "analyzeImageBtn",
       "videoDropzone", "videoFileInput", "videoPreviewCard", "videoPreviewName", "videoPreviewMeta", "videoClaimInput", "removeVideoBtn", "analyzeVideoBtn",
       "homeLoadingBox", "homeLoadingTitle", "homeLoadingSub", "homeErrorBox", "homeErrorMsg", "dismissErrorBtn",
