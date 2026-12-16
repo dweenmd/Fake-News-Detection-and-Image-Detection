@@ -1,336 +1,294 @@
-# 🛡️ VeriFact AI — Enterprise Bilingual Fake News Detection & Image Forensics Platform
+# 🛡️ Fake News Detection and Image Detection (VeriFact AI)
 
 [![Python Version](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Framework](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4%2B-orange.svg)](https://scikit-learn.org/)
-[![Image Forensics](https://img.shields.io/badge/Image%20Forensics-ELA%20Analysis-purple.svg)]()
+[![Image Forensics](https://img.shields.io/badge/Image%20Forensics-ELA%20%2B%20AI%20Check-purple.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-An industrial-grade, modular, full-stack bilingual (**English & Bangla**) misinformation detection, multimodal image forensics, and retrieval-augmented fact verification platform. **VeriFact AI** utilizes a decoupled, enterprise layered architecture with dedicated API routing, validation schemas, ML classification pipelines, ELA (Error Level Analysis) image manipulation detection, hybrid ground-truth retrieval (70,000+ authentic articles + live DuckDuckGo web search fallback), and server-side scraping with SSRF protection.
+A modular, full-stack bilingual (**English & Bangla**) **Fake News Detection, Image Forensics & Fact Verification Platform** (**VeriFact AI**). It combines FastAPI backend services, ML text classification pipelines, Error Level Analysis (ELA) + metadata/AI-image forensics, perceptual-hash reuse detection, hybrid ground-truth retrieval (local verified archives + live web search), and SSRF-protected article scraping.
 
 ---
 
 ## 📑 Table of Contents
 
-- [System Architecture & Layered Design](#-system-architecture--layered-design)
-  - [Modular Component Architecture](#modular-component-architecture)
-  - [End-to-End Verification Flow](#end-to-end-verification-flow)
-- [Enterprise Directory Structure](#-enterprise-directory-structure)
-- [Key Platform Capabilities](#-key-platform-capabilities)
-  - [1. Bilingual Text Classification & Linguistic Explainability](#1-bilingual-text-classification--linguistic-explainability)
-  - [2. Image Forensics & Manipulation Detection (ELA)](#2-image-forensics--manipulation-detection-ela)
-  - [3. Hybrid Ground-Truth Retrieval](#3-hybrid-ground-truth-retrieval)
-  - [4. Secure Server-Side Web Scraping](#4-secure-server-side-web-scraping)
-- [Installation & Environment Setup](#-installation--environment-setup)
-- [Dataset Preparation](#-dataset-preparation)
-- [Training ML Pipelines](#-training-ml-pipelines)
-- [Running the Platform](#-running-the-platform)
-- [REST API Reference & Payloads](#-rest-api-reference--payloads)
-- [Testing & Quality Verification](#-testing--quality-verification)
-- [Team Collaboration & Contributing](#-team-collaboration--contributing)
+- [System Architecture](#-system-architecture)
+- [Repository Structure](#-repository-structure)
+- [Key Capabilities](#-key-capabilities)
+- [Local Installation & Setup](#-local-installation--setup)
+- [Dataset Preparation & Training](#-dataset-preparation--training)
+- [Running Locally](#-running-locally)
+- [Cloud Deployment (Hugging Face + Vercel)](#-cloud-deployment-hugging-face--vercel)
+- [REST API Reference](#-rest-api-reference)
+- [Testing & Diagnostics](#-testing--diagnostics)
+- [Security Practices](#-security-practices)
+- [License](#-license)
 
 ---
 
-## 🏛️ System Architecture & Layered Design
-
-The codebase adheres to **Domain-Driven Modular Design** principles, ensuring clear separation of concerns between HTTP transport, request validation, business logic, machine learning pipelines, and dataset ingestion.
-
-### Modular Component Architecture
+## 🏛️ System Architecture
 
 ```mermaid
 flowchart TD
-    Client([Web Client / Dashboard / External Consumer])
+    Client([Browser Dashboard / Vercel Frontend / API Client])
 
-    subgraph Presentation & Gateway Layer
-        Client -->|HTTP / JSON / Multipart| FastAPIGateway[FastAPI Application Gateway: app.main]
-        FastAPIGateway --> CORSMiddleware[CORS Middleware]
-        FastAPIGateway --> V1Router[API v1 Router: app.api.v1.router]
+    subgraph Gateway & API Layer
+        Client -->|HTTP / JSON / Multipart| FastAPIGateway[FastAPI Gateway: app.main]
+        FastAPIGateway --> VerifyRouter[Verification API: /api/verify/* & /api/history]
+        FastAPIGateway --> V1Router[V1 API: /api/v1/*]
+        FastAPIGateway --> StaticUI[Mounted UI: /ui]
     end
 
-    subgraph API Routing & DTO Layer
-        V1Router --> HealthEP[Health Endpoint: /api/v1/health]
-        V1Router --> PredictEP[Prediction Endpoint: /api/v1/predict]
-        V1Router --> ImageEP[Image Forensics Endpoint: /api/v1/predict-image]
-        PredictEP --> PydanticSchemas[Pydantic DTOs: app.schemas.news]
+    subgraph Orchestration & Services Layer
+        VerifyRouter --> Orchestrator[VerificationOrchestrator: app.services.verifier]
+        Orchestrator --> Scraper[ScraperService + SSRF Guard]
+        Orchestrator --> Classifier[ClassifierService: EN & BN ML]
+        Orchestrator --> Retriever[RetrieverService: Local TF-IDF + Live Search]
+        Orchestrator --> ImageDet[ImageDetectorService: ELA + ML]
+        Orchestrator --> AIImg[AIImageDetectorService]
+        Orchestrator --> RevImg[ReverseImageService + pHash]
+        Orchestrator --> FactCheck[FactCheckService]
+        Orchestrator --> LLM[LLMSynthesizerService]
     end
 
-    subgraph Services & Business Logic Layer
-        PredictEP --> ScraperService[Scraper Service: app.services.scraper]
-        PredictEP --> ClassifierService[ML Classifier Service: app.services.classifier]
-        PredictEP --> RetrieverService[Hybrid Retriever Service: app.services.retriever]
-        ImageEP --> ImageDetectorService[Image Detector Service: app.services.image_detector]
-    end
-
-    subgraph Security & Core Infrastructure
-        ScraperService --> SSRFGuard[SSRF Guard & URL Validator: app.core.security]
-        ClassifierService --> Settings[Config & Settings: app.core.config]
-        RetrieverService --> Settings
-        ImageDetectorService --> Settings
-    end
-
-    subgraph Data & Storage Layer
-        ClassifierService --> TextModels[(models/: Text .joblib Artifacts)]
-        ImageDetectorService --> ImageModel[(models/: image_forensics_model.joblib)]
-        RetrieverService --> DataDir[(data/: True.csv & Authentic-48K.csv)]
-        RetrieverService --> DuckDuckGoLive[Live Web Search: DuckDuckGo API]
+    subgraph Storage & Model Artifacts
+        Classifier --> Models[(models/*.joblib via HF Hub)]
+        ImageDet --> Models
+        Retriever --> DataDir[(data/: Verified CSVs & Caches)]
+        Orchestrator --> DB[(data/verifact.db: SQLite History)]
     end
 ```
 
 ---
 
-## 📁 Enterprise Directory Structure
+## 📁 Repository Structure
 
 ```text
-Fake_News_Detection/
+Fake-News-Detection-and-Image-Detection/
 │
-├── app/                                 # Main Application Core Package
-│   ├── __init__.py                      # Package initialization and metadata
-│   ├── main.py                          # FastAPI application factory & router mounting
-│   │
-│   ├── api/                             # API Transport Layer
-│   │   └── v1/                          # Version 1 API Specification
-│   │       ├── router.py                # Aggregates endpoints under /api/v1
-│   │       └── endpoints/
-│   │           ├── prediction.py        # POST /api/v1/predict (Text / Claim Verification)
-│   │           ├── image_prediction.py  # POST /api/v1/predict-image (ELA Forensics)
-│   │           └── health.py            # GET /api/v1/health
-│   │
-│   ├── core/                            # Cross-Cutting Infrastructure
-│   │   ├── config.py                    # Environment settings, constants & paths
-│   │   └── security.py                  # SSRF prevention & URL sanitization
-│   │
-│   ├── schemas/                         # Data Transfer Objects (DTOs)
-│   │   └── news.py                      # Pydantic models (NewsRequest, PredictResponse, etc.)
-│   │
-│   └── services/                        # Isolated Business & ML Logic
-│       ├── classifier.py                # Dual ML model inference & explainability
-│       ├── image_detector.py            # ELA extraction & ML image forensics
-│       ├── retriever.py                 # 70k+ vector retriever + DuckDuckGo fallback
-│       └── scraper.py                   # Trafilatura web article extractor
+├── app/                                 # FastAPI Backend Application
+│   ├── main.py                          # App entrypoint, CORS, /ui static mount
+│   ├── api/
+│   │   ├── verify_router.py             # /api/verify/*, /api/history, /api/uploads/*, /api/system/about
+│   │   └── v1/
+│   │       ├── router.py                # /api/v1 router
+│   │       └── endpoints/               # /predict, /predict-image, /health
+│   ├── core/
+│   │   ├── config.py                    # Environment settings & artifact paths
+│   │   └── security.py                  # SSRF protection & URL sanitization
+│   ├── schemas/
+│   │   └── news.py                      # Pydantic request/response schemas
+│   └── services/
+│       ├── classifier.py                # EN & BN text ML inference + explainability
+│       ├── image_detector.py            # ELA + 9-feature image forensics classifier
+│       ├── ai_image_detector.py         # Metadata & optional HF AI-image detector
+│       ├── reverse_image.py             # Perceptual hash & reverse image checks
+│       ├── retriever.py                 # Local TF-IDF retrieval + live search fallback
+│       ├── fact_check.py                # Google Fact Check & RSS corroboration
+│       ├── llm_synthesizer.py           # Optional Gemini evidence summary
+│       ├── scraper.py                   # Trafilatura article extractor
+│       ├── video_verifier.py            # Keyframe extraction helper
+│       ├── database.py                  # SQLite verification history store
+│       ├── verifier.py                  # Multimodal verification orchestrator
+│       └── container.py                 # Thread-safe singleton service container
 │
-├── frontend/                            # Web Client Application
-│   └── index.html                       # Responsive Tailwind CSS dashboard (Text, URL & Image)
+├── frontend/                            # Standalone Static Frontend (Vercel-ready)
+│   ├── index.html                       # Dashboard UI (Text, URL, Image, History)
+│   ├── css/styles.css
+│   └── js/
+│       ├── config.js                    # Runtime API_BASE configuration for deployment
+│       ├── api.js                       # Centralized API client
+│       ├── app.js                       # UI interactions & rendering
+│       └── background-engine.js
 │
-├── pipelines/                           # Data Science & Training Pipelines
-│   ├── train_en.py                      # English dataset training (TF-IDF + Logistic Regression)
-│   ├── train_bn.py                      # Bangla dataset training (Hybrid Word+Char FeatureUnion)
-│   ├── evaluate.py                      # Benchmark validation & evaluation metrics
-│   └── test_ela.py                      # ELA image test script
+├── pipelines/                           # ML Training & Evaluation Pipelines
+│   ├── train_en.py                      # English ISOT TF-IDF + LogisticRegression
+│   ├── train_bn.py                      # Bangla BanFakeNews Word+Char FeatureUnion
+│   ├── compare_models.py                # Benchmark model comparison
+│   ├── evaluate.py                      # Validation metrics
+│   └── build_mega_dataset.py            # Dataset aggregation utilities
 │
-├── scripts/                             # Utility & Automation Scripts
-│   ├── check_system.py                  # Comprehensive system diagnostic tool
-│   ├── run_server.py                    # Server startup script
-│   ├── collect_ela_dataset.py           # Image forensics dataset builder
-│   └── train_image_model.py             # Image classifier training script
+├── scripts/                             # Operational & Deployment Scripts
+│   ├── hf_models.py                     # Upload/download models & caches via Hugging Face Hub
+│   ├── check_system.py                  # System & artifact diagnostics
+│   ├── collect_ela_dataset.py           # ELA image feature dataset builder
+│   ├── train_image_model.py             # Image forensics model training
+│   └── run_server.py                    # Server launcher
 │
-├── tests/                               # Automated Test Suite
-│   ├── test_security.py                 # SSRF filter & URL validation tests
-│   ├── test_schemas.py                  # Pydantic request/response schema tests
-│   └── test_image_detector.py           # ELA image feature extraction tests
+├── tests/                               # Automated Unit & Integration Tests
+│   ├── test_api_verification.py
+│   ├── test_image_detector.py
+│   ├── test_multimodal_factcheck.py
+│   ├── test_schemas.py
+│   └── test_security.py
 │
-├── data/                                # Datasets Directory (Gitignored)
-│   └── README.md                        # Dataset placement instructions
-│
-├── models/                              # Trained Model Weights
-│   └── .gitkeep                         # Preserves directory structure in git
-│
-├── samples/                             # Sample images for testing ELA forensics
-├── image_forensics_model.joblib         # Trained ELA image classification model
-├── .env.example                         # Example environment variables
-├── .gitignore                           # Excludes large binaries, CSVs, and venvs
-├── check.py                             # Root wrapper for scripts.check_system
-├── index.html                           # Root dashboard (synced with frontend/index.html)
-├── main.py                              # Root backward-compatible FastAPI entrypoint
-├── requirements.txt                     # Pinned, tested production dependencies
-├── retriever.py                         # Root backward-compatible retriever wrapper
-├── run.py                               # Top-level executable: python run.py
-├── scraper.py                           # Root backward-compatible scraper wrapper
-├── test_ela.py                          # Root ELA test wrapper
-├── train.py                             # Root backward-compatible English training wrapper
-└── train_bn.py                          # Root backward-compatible Bangla training wrapper
+├── .github/workflows/
+│   └── sync-hf-space.yml                # Auto-sync main branch to Hugging Face Space
+├── Dockerfile                           # Production container (HF Spaces / Docker hosts)
+├── .dockerignore
+├── .env.example                         # Environment variable template (no secrets)
+├── .gitignore                           # Excludes .env, keys, DBs, CSVs, .joblib weights
+├── requirements.txt
+└── run.py                               # Local dev entrypoint: python run.py
 ```
 
 ---
 
-## 🔬 Key Platform Capabilities
+## 🔬 Key Capabilities
 
-### 1. Bilingual Text Classification & Linguistic Explainability
-* **English Pipeline:** Trained on the ISOT dataset utilizing TF-IDF n-grams (1, 2) and Logistic Regression.
-* **Bangla Pipeline:** Enhanced Hybrid Word+Char `FeatureUnion` on BanFakeNews dataset combining word tokens (`[\u0980-\u09FF\w]+`) and character n-grams (3 to 5) with balanced class weights.
-* **Pattern Explainability:** Automatically analyzes sensationalist punctuation (`!`, `??`), ALL-CAPS emphasis, clickbait phrasing (`breaking`, `exposed`, `ভাইরাল`, `ফাঁস`), and extracts influential model feature indicators.
-
-### 2. Image Forensics & Manipulation Detection (ELA)
-* **Error Level Analysis (ELA):** Re-compresses images in memory at a controlled JPEG quality (90) and computes pixel-wise compression divergence.
-* **Forensic Feature Extraction:** Evaluates `ela_mean`, `ela_std`, `ela_max`, and `high_error_ratio` ($\ge 25.0$).
-* **Dual Inference Modes:** Predicts through a trained Logistic Regression pipeline with heuristic baseline fallback.
-
-### 3. Hybrid Ground-Truth Retrieval
-* **Local Verified Archive:** Indexes 70,000+ authentic records (21k English in `True.csv` and 48k Bangla in `Authentic-48K.csv`) with disk-cached TF-IDF matrices for instant server boots.
-* **Live Search Fallback:** When local similarity falls below threshold, automatically queries DuckDuckGo (`bn-bd` for Bangla, `wt-wt` for English) for real-time web verification.
-
-### 4. Secure Server-Side Web Scraping
-* Uses `trafilatura` to extract article body text, headline, author, and date.
-* Built-in **SSRF Protection** blocks private, loopback, and cloud metadata IPs (`127.0.0.1`, `10.0.0.0/8`, `169.254.169.254`).
+1. **Bilingual Text Fake News Detection (EN & BN):**
+   - Automatic script detection (`detect_language`) routes claims to English (ISOT-trained) or Bangla (BanFakeNews Word+Char `FeatureUnion`) pipelines with stylometric/clickbait pattern explainability.
+2. **Image Forensics & AI-Image Checks:**
+   - Computes Error Level Analysis (ELA) residuals (`ela_mean`, `ela_std`, `ela_max`, `high_error_ratio`) plus edge/saturation statistics, EXIF editing-software signatures, perceptual hash (`pHash`) reuse matching, and optional Hugging Face AI-image classification.
+3. **Hybrid Ground-Truth Retrieval & Fact-Checking:**
+   - Cross-references claims against cached verified archives (`True.csv`, `Authentic-48K.csv`) when present, with graceful fallback to live web search (DuckDuckGo / Google News RSS / optional Google Fact Check API).
+4. **SSRF-Protected URL Scraping:**
+   - Sanitizes submitted URLs and blocks loopback, private, and cloud-metadata IP ranges before scraping with `trafilatura`.
 
 ---
 
-## 🛠️ Installation & Environment Setup
+## 🛠️ Local Installation & Setup
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/nazerindisha/Fake_News_Detection.git
-cd Fake_News_Detection
+git clone https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection.git
+cd Fake-News-Detection-and-Image-Detection
 ```
 
-### 2. Configure Virtual Environment
-```bash
+### 2. Create & Activate Virtual Environment
+```powershell
 # Windows (PowerShell)
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-
+```
+```bash
 # Linux / macOS
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 3. Install Dependencies
+### 3. Install Dependencies & Configure Environment
 ```bash
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
-
-### 4. Run System Diagnostics
-```bash
-python check.py
-```
+Copy `.env.example` to `.env` and fill in any optional API keys locally (never commit `.env`).
 
 ---
 
-## 📦 Dataset Preparation
+## 📦 Dataset Preparation & Training
 
-Place the dataset CSV files inside the `data/` directory:
+Trained model weights (`*.joblib`) and datasets (`*.csv`) are excluded from Git via `.gitignore` because they exceed GitHub's 100 MB file limit.
 
-| Dataset File | Language | Records | Description |
-|---|---|---|---|
-| **`True.csv`** | English | 21,417 | ISOT Dataset (Reuters verified authentic news) |
-| **`Fake.csv`** | English | 23,481 | ISOT Dataset (Misinformation and false claims) |
-| **`Authentic-48K.csv`** | Bangla | 48,678 | BanFakeNews Dataset (Authentic mainstream media) |
-| **`Fake-1K.csv`** | Bangla | ~1,300 | BanFakeNews Dataset (Fact-checked false reports) |
+Place training CSVs inside `data/`:
 
----
+| File | Language | Description |
+|---|---|---|
+| `True.csv` | English | Verified authentic English articles (ISOT) |
+| `Fake.csv` | English | Misinformation English articles (ISOT) |
+| `Authentic-48K.csv` | Bangla | Verified authentic Bangla articles (BanFakeNews) |
+| `Fake-1K.csv` | Bangla | Fact-checked false Bangla articles (BanFakeNews) |
 
-## 🧠 Training ML Pipelines
-
+Run training pipelines when updating models:
 ```bash
-# Train English Pipeline
 python pipelines/train_en.py
-
-# Train Enhanced Bangla Pipeline (Word+Char FeatureUnion)
 python pipelines/train_bn.py
-
-# Train Image Forensics Model (if collecting ELA dataset)
 python scripts/train_image_model.py
 ```
 
 ---
 
-## 🚀 Running the Platform
+## 🚀 Running Locally
 
-### Start the Backend Server
 ```bash
 python run.py
 ```
-*(Alternative: `uvicorn main:app --reload`)*
 
-* **API Home:** `http://127.0.0.1:8000/`
-* **Interactive Swagger UI:** `http://127.0.0.1:8000/docs`
-* **Health Check:** `http://127.0.0.1:8000/health`
+- **Frontend UI (served by FastAPI):** `http://127.0.0.1:8000/ui`
+- **Swagger API Docs:** `http://127.0.0.1:8000/docs`
+- **Health Check:** `http://127.0.0.1:8000/health`
 
-### Launch the Frontend Dashboard
-Simply open `index.html` (or `frontend/index.html`) in your browser, or serve it:
+Alternatively, serve `frontend/` separately on port `3000`:
 ```bash
+cd frontend
 python -m http.server 3000
 ```
-Visit `http://localhost:3000` to access Text, URL, and Image Forensics modes.
 
 ---
 
-## 📡 REST API Reference & Payloads
+## ☁️ Cloud Deployment (Hugging Face + Vercel)
 
-### 1. News Verification: `POST /predict` (or `/api/v1/predict`)
-```json
-{
-  "text": "NASA confirms new water ice deposits discovered on the Moon.",
-  "language": "en"
-}
+This project separates **Code (GitHub)**, **Large Models/Datasets (Hugging Face Hub)**, **ML Backend (Hugging Face Spaces - Docker)**, and **Static Frontend (Vercel)**.
+
+### Step 1: Upload Trained Models (and Optional Datasets) to Hugging Face Hub
+Create a **Write** token at Hugging Face Settings, then upload from your local machine:
+```powershell
+$env:HF_TOKEN="hf_your_write_token"
+python scripts/hf_models.py upload --repo <hf-username>/verifact-models --private --include-data
 ```
+*(Omit `--include-data` for a lightweight deployment using models + live web search only.)*
 
-#### Example Response:
-```json
-{
-  "language": "English",
-  "language_code": "en",
-  "prediction": "Real",
-  "confidence": 96.42,
-  "explanations": [
-    "Key model indicators — Fake signals: [uncovered, conspiracy] | Authentic signals: [nasa, scientists, reuters]"
-  ],
-  "actual_news_matches": [
-    {
-      "source_type": "local_historical",
-      "source_label": "Verified Archive (True.csv)",
-      "title": "NASA announces new discoveries from lunar exploration program",
-      "subject": "politicsNews",
-      "date": "Historical Archive",
-      "similarity_score": 0.4582,
-      "snippet": "WASHINGTON (Reuters) - Scientists working on NASA's lunar exploration initiative...",
-      "url": null
-    }
-  ]
-}
-```
+### Step 2: Deploy Backend to Hugging Face Spaces (Auto-Synced from GitHub)
+1. Create a **Docker (Blank)** Space on Hugging Face.
+2. In your Space **Settings → Variables and secrets**, configure:
+   - `HF_MODEL_REPO` = `<hf-username>/verifact-models`
+   - `HF_TOKEN` = your Hugging Face token (required if your model repo is private)
+   - `HF_DOWNLOAD_DATASETS` = `true` (optional; set `false` for lightweight mode)
+   - Optional API keys from `.env.example` (`GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`)
+3. In your GitHub repository **Settings → Secrets and variables → Actions**:
+   - **Secret:** `HF_TOKEN` (Hugging Face Write token)
+   - **Variable:** `HF_SPACE_REPO` = `<hf-username>/<space-name>`
+4. Push to `main` (or trigger **Sync Backend to Hugging Face Space** in GitHub Actions). The `Dockerfile` downloads models on startup and launches `uvicorn app.main:app` on port `7860`.
 
-### 2. Image Forensics: `POST /predict-image` (or `/api/v1/predict-image`)
-Multipart form upload with field `file` (`JPEG`, `PNG`, `WebP`).
-
-#### Example Response:
-```json
-{
-  "verdict": "POTENTIALLY EDITED",
-  "mode": "ml_logistic_regression",
-  "confidence": 88.5,
-  "features": {
-    "format": "JPEG",
-    "width": 1200,
-    "height": 800,
-    "quality": 90,
-    "ela_mean": 4.125,
-    "ela_std": 8.642,
-    "ela_max": 142.0,
-    "high_error_ratio": 0.0542
-  },
-  "note": "Classified using trained ELA LogisticRegression pipeline."
-}
-```
+### Step 3: Deploy Frontend to Vercel
+1. Set your Space URL in `frontend/js/config.js`:
+   ```js
+   window.VERIFACT_CONFIG = {
+     API_BASE: "https://<hf-username>-<space-name>.hf.space",
+   };
+   ```
+2. Import the GitHub repository in **Vercel** with **Root Directory** set to `frontend` and deploy.
 
 ---
 
-## 🧪 Testing & Quality Verification
+## 📡 REST API Reference
 
-Run the automated test suite:
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health`, `/api/v1/health` | Service & model readiness status |
+| `POST` | `/api/verify/text` | Full multimodal text claim verification |
+| `POST` | `/api/verify/url/preview` | SSRF-safe URL article extraction preview |
+| `POST` | `/api/verify/url` | Full verification of a news URL |
+| `POST` | `/api/verify/image` | Image forensics (ELA + ML + metadata + pHash) |
+| `POST` | `/api/verify/video` | Video keyframe verification |
+| `GET` | `/api/history` | List persisted verification history |
+| `GET` / `DELETE` | `/api/history/{id}` | Retrieve or delete a verification record |
+| `GET` | `/api/uploads/{filename}` | Serve generated ELA / uploaded preview images |
+| `POST` | `/predict`, `/api/v1/predict` | Direct text ML classification + retrieval |
+| `POST` | `/predict-image`, `/api/v1/predict-image` | Direct image ELA ML prediction |
+
+---
+
+## 🧪 Testing & Diagnostics
+
 ```bash
-python -m unittest discover tests
+# Check local datasets, models, and modules
+python check.py
+
+# Run automated unit & API tests
+python -m unittest discover -s tests -v
 ```
 
 ---
 
-## 👥 Team Collaboration & Contributing
+## 🔒 Security Practices
 
-1. **Branch Workflow:** Create a feature branch (`git checkout -b feature/name`).
-2. **Layered Structure:** Add endpoints to `app/api/v1/endpoints/`, DTOs to `app/schemas/`, and business services to `app/services/`.
-3. **Execute Diagnostics:** Verify with `python check.py` before submitting a Pull Request.
+- **Never commit `.env`, API keys, certificates, or SQLite databases** — all are excluded in `.gitignore`.
+- Store third-party API keys (`GEMINI_API_KEY`, `SERPAPI_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `HF_TOKEN`) strictly in **Hugging Face Space Secrets** and **GitHub Actions Secrets**.
+- All user-submitted URLs pass through `app/core/security.py` SSRF checks before server-side fetching.
 
 ---
 
 ## 📄 License
-This platform is open-source and distributed under the [MIT License](LICENSE).
+
+Distributed under the [MIT License](LICENSE).

@@ -1,21 +1,42 @@
-# Virtual Environments
+# Virtual Environments & Python Caches
 venv/
 .venv/
 fake_news_detector/venv/
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
 
-# Environment & Secrets
+# Environment, Secrets & Credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
 
-# Local Datasets, Databases, Uploads & Large Model Files
+# Local Datasets, Databases, Uploads & Large Model Weights
 *.csv
 *.joblib
+*.pkl
+*.bin
+*.safetensors
 *.db
 *.sqlite
 *.sqlite3
 data/uploads/
 data/image_samples/
 
-# IDE settings
+# Local Documentation, Private Guides & Logs
+local_docs/
+project_reports/VERIFACT_AI_GitHub_Sync_Guide.*
+*.log
+tmp/
+
+# IDE & OS Files
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
