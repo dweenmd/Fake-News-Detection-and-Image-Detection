@@ -1,3 +1,5 @@
+import base64
+from io import BytesIO
 import mimetypes
 import re
 import time
@@ -110,7 +112,37 @@ class VerificationOrchestrator:
         self.fact_check_service = fact_check_service or FactCheckService()
         self.llm_synthesizer = llm_synthesizer or LLMSynthesizerService()
         self.video_extractor = VideoKeyframeExtractor()
-        settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        if not settings.STATELESS_STORAGE:
+            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _encode_compact_image_data_url(
+        image_bytes: bytes,
+        content_type: Optional[str] = None,
+        max_dim: int = 560,
+        as_png: bool = False,
+    ) -> str:
+        """Encodes an image into a compact base64 data URL for stateless/browser-cached rendering."""
+        try:
+            from PIL import Image
+
+            with Image.open(BytesIO(image_bytes)) as img:
+                if max(img.size) > max_dim:
+                    img = img.copy()
+                    img.thumbnail((max_dim, max_dim))
+                buf = BytesIO()
+                if as_png:
+                    img.convert("RGB").save(buf, format="PNG", optimize=True)
+                    mime = "image/png"
+                else:
+                    img.convert("RGB").save(buf, format="JPEG", quality=80, optimize=True)
+                    mime = "image/jpeg"
+                encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+                return f"data:{mime};base64,{encoded}"
+        except Exception:
+            mime = content_type or ("image/png" if as_png else "image/jpeg")
+            encoded = base64.b64encode(image_bytes).decode("ascii")
+            return f"data:{mime};base64,{encoded}"
 
     def _build_sources_and_overview(
         self, raw_matches: List[Dict[str, Any]], input_text: str
@@ -425,19 +457,20 @@ class VerificationOrchestrator:
             "created_at": created_at,
         }
 
-        self.db.save_verification(
-            verification_id=verification_id,
-            verification_type=verification_type,
-            title=display_title[:160],
-            submitted_input=submitted_content[:2000],
-            verdict=verdict,
-            predicted_class=predicted_class,
-            confidence=conf_pct,
-            language=lang_name,
-            processing_time=processing_time,
-            created_at=created_at,
-            report=report,
-        )
+        if not settings.STATELESS_STORAGE:
+            self.db.save_verification(
+                verification_id=verification_id,
+                verification_type=verification_type,
+                title=display_title[:160],
+                submitted_input=submitted_content[:2000],
+                verdict=verdict,
+                predicted_class=predicted_class,
+                confidence=conf_pct,
+                language=lang_name,
+                processing_time=processing_time,
+                created_at=created_at,
+                report=report,
+            )
 
         return report
 
@@ -545,6 +578,7 @@ class VerificationOrchestrator:
             fact_check_claims = self.fact_check_service.search_claims(clean_claim, language=claim_lang, max_results=3)
 
         # Persist uploaded original image & generated ELA visualization safely on filesystem
+        # (or return compact inline data URLs when STATELESS_STORAGE=true so server disk stays clean)
         fmt_ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif"}
         fmt_upper = str(analysis["features"].get("format") or "").upper()
         ext = fmt_ext_map.get(fmt_upper) or mimetypes.guess_extension(content_type or "") or ".png"
@@ -552,14 +586,26 @@ class VerificationOrchestrator:
             ext = ".png"
 
         orig_filename = f"{verification_id}_orig{ext}"
-        ela_filename = f"{verification_id}_ela.png"
+        ela_filename = f"{verification_id}_ela.png" if analysis.get("ela_png_bytes") else None
 
-        settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-        (settings.UPLOADS_DIR / orig_filename).write_bytes(image_bytes)
-        if analysis.get("ela_png_bytes"):
-            (settings.UPLOADS_DIR / ela_filename).write_bytes(analysis["ela_png_bytes"])
+        if settings.STATELESS_STORAGE:
+            original_image_url = self._encode_compact_image_data_url(
+                image_bytes, content_type=content_type, max_dim=560, as_png=False
+            )
+            ela_image_url = (
+                self._encode_compact_image_data_url(
+                    analysis["ela_png_bytes"], content_type="image/png", max_dim=560, as_png=True
+                )
+                if analysis.get("ela_png_bytes")
+                else None
+            )
         else:
-            ela_filename = None
+            settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            (settings.UPLOADS_DIR / orig_filename).write_bytes(image_bytes)
+            if ela_filename:
+                (settings.UPLOADS_DIR / ela_filename).write_bytes(analysis["ela_png_bytes"])
+            original_image_url = f"/api/uploads/{orig_filename}"
+            ela_image_url = f"/api/uploads/{ela_filename}" if ela_filename else None
 
         anomaly_flagged = bool(analysis["anomaly_flagged"])
         ai_label = str(ai_generation.get("label") or "UNCERTAIN")
@@ -683,8 +729,8 @@ class VerificationOrchestrator:
             "filename": filename or "uploaded_image",
             "content_type": content_type or f"image/{fmt_upper.lower()}",
             "claim_text": clean_claim,
-            "original_image_url": f"/api/uploads/{orig_filename}",
-            "ela_image_url": f"/api/uploads/{ela_filename}" if ela_filename else None,
+            "original_image_url": original_image_url,
+            "ela_image_url": ela_image_url,
             "dimensions": dimensions,
             "width": features["width"],
             "height": features["height"],
@@ -753,31 +799,32 @@ class VerificationOrchestrator:
             "created_at": created_at,
         }
 
-        self.db.save_verification(
-            verification_id=verification_id,
-            verification_type="image",
-            title=(clean_claim or filename or "Uploaded Image")[:160],
-            submitted_input=(clean_claim or filename or "Uploaded Image")[:255],
-            verdict=verdict,
-            predicted_class=predicted_class,
-            confidence=conf_pct,
-            language=features["format"],
-            processing_time=processing_time,
-            created_at=created_at,
-            report=report,
-            original_image_file=orig_filename,
-            ela_image_file=ela_filename,
-        )
-
-        if reverse_image.get("perceptual_hash"):
-            self.db.save_media_hash(
+        if not settings.STATELESS_STORAGE:
+            self.db.save_verification(
                 verification_id=verification_id,
-                perceptual_hash=reverse_image["perceptual_hash"],
-                filename=filename or orig_filename,
-                claim_text=clean_claim,
+                verification_type="image",
+                title=(clean_claim or filename or "Uploaded Image")[:160],
+                submitted_input=(clean_claim or filename or "Uploaded Image")[:255],
                 verdict=verdict,
+                predicted_class=predicted_class,
+                confidence=conf_pct,
+                language=features["format"],
+                processing_time=processing_time,
                 created_at=created_at,
+                report=report,
+                original_image_file=orig_filename,
+                ela_image_file=ela_filename,
             )
+
+            if reverse_image.get("perceptual_hash"):
+                self.db.save_media_hash(
+                    verification_id=verification_id,
+                    perceptual_hash=reverse_image["perceptual_hash"],
+                    filename=filename or orig_filename,
+                    claim_text=clean_claim,
+                    verdict=verdict,
+                    created_at=created_at,
+                )
 
         return report
 

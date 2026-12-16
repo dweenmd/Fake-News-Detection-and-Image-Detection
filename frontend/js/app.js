@@ -534,6 +534,7 @@
     setBusy(true, "Analyzing claim...", "Running bilingual detection, classification, and evidence retrieval.");
     try {
       const report = await window.VerifactApi.verifyText(text, "auto");
+      saveReportToLocalHistory(report);
       renderReport(report);
       switchView("result", { resultId: report.verification_id });
     } catch (err) {
@@ -637,6 +638,7 @@
     setBusy(true, "Extracting and verifying article...", "Fetching article text and running cross-source evidence analysis.");
     try {
       const report = await window.VerifactApi.verifyUrl(check.url, "auto");
+      saveReportToLocalHistory(report);
       renderReport(report);
       switchView("result", { resultId: report.verification_id });
     } catch (err) {
@@ -719,6 +721,7 @@
     setBusy(true, "Running Image Forensics & Origin Checks...", "Inspecting ELA residuals, AI signatures, perceptual hash memory, and reverse image matches.");
     try {
       const report = await window.VerifactApi.verifyImage(state.selectedFile, quality, claimText);
+      saveReportToLocalHistory(report);
       renderReport(report);
       switchView("result", { resultId: report.verification_id });
     } catch (err) {
@@ -773,6 +776,7 @@
     setBusy(true, "Extracting & Analyzing Video Key-Frames...", "Running AI-generation, ELA, and origin checks on extracted frames.");
     try {
       const report = await window.VerifactApi.verifyVideo(state.selectedVideoFile, claimText);
+      saveReportToLocalHistory(report);
       renderReport(report);
       switchView("result", { resultId: report.verification_id });
     } catch (err) {
@@ -1298,9 +1302,103 @@
     }
   }
 
+  // =========================================================
+  // BROWSER LOCALSTORAGE HISTORY STORE (Zero Server Storage)
+  // =========================================================
+  const LOCAL_HISTORY_KEY = "verifact_local_history_v1";
+  const MAX_LOCAL_HISTORY_ITEMS = 30;
+
+  function readLocalHistory() {
+    try {
+      const raw = window.localStorage.getItem(LOCAL_HISTORY_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeLocalHistory(records) {
+    const list = Array.isArray(records) ? records.slice(0, MAX_LOCAL_HISTORY_ITEMS) : [];
+    while (list.length >= 0) {
+      try {
+        window.localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(list));
+        return;
+      } catch {
+        if (list.length <= 1) return;
+        list.pop();
+      }
+    }
+  }
+
+  function saveReportToLocalHistory(report) {
+    if (!report || !report.verification_id) return;
+    const res = report.result || {};
+    const vType = (report.verification_type || "text").toLowerCase();
+    const urlTitle = report.url_details && report.url_details.title ? report.url_details.title : "";
+    const imgFilename = report.image_forensics && report.image_forensics.filename ? report.image_forensics.filename : "";
+    const title = String(urlTitle || report.submitted_content || imgFilename || "Untitled Verification").slice(0, 160);
+    const origImg = report.image_forensics && report.image_forensics.original_image_url
+      ? report.image_forensics.original_image_url
+      : null;
+
+    const entry = {
+      id: report.verification_id,
+      verification_type: vType,
+      title,
+      submitted_input: String(report.submitted_content || "").slice(0, 255),
+      verdict: res.verdict || "UNVERIFIED",
+      predicted_class: res.predicted_class || "unverified",
+      confidence: res.confidence_percent ?? null,
+      language: report.language || "Unknown",
+      original_image_path: origImg,
+      created_at: report.created_at || new Date().toISOString(),
+      report,
+    };
+
+    const existing = readLocalHistory().filter((item) => item && item.id !== entry.id);
+    existing.unshift(entry);
+    writeLocalHistory(existing);
+  }
+
+  function queryLocalHistory({ type = "all", status = "", q = "", page = 1, page_size = 8 } = {}) {
+    let items = readLocalHistory();
+    const tFilter = (type || "all").toLowerCase().trim();
+    const sFilter = (status || "").toUpperCase().trim();
+    const qFilter = (q || "").toLowerCase().trim();
+
+    if (tFilter && tFilter !== "all") {
+      items = items.filter((item) => (item.verification_type || "").toLowerCase() === tFilter);
+    }
+    if (sFilter) {
+      items = items.filter((item) => (item.verdict || "").toUpperCase() === sFilter);
+    }
+    if (qFilter) {
+      items = items.filter((item) => {
+        const hay = `${item.title || ""} ${item.submitted_input || ""} ${item.verdict || ""}`.toLowerCase();
+        return hay.includes(qFilter);
+      });
+    }
+
+    const total = items.length;
+    const size = Math.max(1, Number(page_size) || 8);
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+    const start = (safePage - 1) * size;
+    return {
+      total,
+      page: safePage,
+      page_size: size,
+      total_pages: totalPages,
+      items: items.slice(start, start + size),
+    };
+  }
+
   async function openSavedReport(verificationId, { pushHash = true } = {}) {
     try {
-      const record = await window.VerifactApi.getHistoryDetail(verificationId);
+      const localMatch = readLocalHistory().find((item) => item && item.id === verificationId);
+      const record = localMatch || (await window.VerifactApi.getHistoryDetail(verificationId));
       const report = record && record.report && record.report.result ? record.report : record;
       renderReport(report);
       switchView("result", { pushHash, resultId: verificationId });
@@ -1311,7 +1409,7 @@
   }
 
   // =========================================================
-  // PERSISTENT SQLITE HISTORY PAGE
+  // BROWSER-PERSISTED HISTORY PAGE
   // =========================================================
   function getModalitySmallIcon(vType) {
     if (vType === "url") {
@@ -1334,7 +1432,7 @@
       '<div class="vf-card-subtle p-6 text-center text-sm text-[var(--text-muted)]">Loading verification history...</div>';
 
     try {
-      const data = await window.VerifactApi.listHistory({
+      const data = queryLocalHistory({
         type: state.history.type,
         status: state.history.status,
         q: state.history.q,
@@ -1369,7 +1467,7 @@
               </span>
             `;
             if (vType === "image" && item.original_image_path) {
-              const rawPath = item.original_image_path.startsWith("/")
+              const rawPath = /^(https?:|data:|blob:|\/)/i.test(item.original_image_path)
                 ? item.original_image_path
                 : `/api/uploads/${item.original_image_path}`;
               const fullThumb = window.VerifactApi.resolveAssetUrl(rawPath);
@@ -1474,7 +1572,8 @@
 
   async function handleDeleteSingleHistory(verificationId) {
     try {
-      await window.VerifactApi.deleteHistoryItem(verificationId);
+      const filtered = readLocalHistory().filter((item) => item && item.id !== verificationId);
+      writeLocalHistory(filtered);
       if (state.history.page > 1 && dom.historyListContainer && dom.historyListContainer.querySelectorAll(".history-row").length <= 1) {
         state.history.page -= 1;
       }
@@ -1501,7 +1600,7 @@
     if (dom.clearHistoryLabel) dom.clearHistoryLabel.textContent = "Clear History";
 
     try {
-      await window.VerifactApi.clearHistory();
+      writeLocalHistory([]);
       state.history.page = 1;
       await loadHistory();
     } catch {

@@ -76,4 +76,7 @@ class Settings:
     MAX_VIDEO_BYTES: int = int(os.getenv("MAX_VIDEO_BYTES", str(25 * 1024 * 1024)))
     VIDEO_MAX_KEYFRAMES: int = int(os.getenv("VIDEO_MAX_KEYFRAMES", "4"))
 
+    # Stateless server mode (skips server-side DB/upload disk persistence when history lives in browser)
+    STATELESS_STORAGE: bool = os.getenv("STATELESS_STORAGE", "false").lower() == "true"
+
 settings = Settings()
