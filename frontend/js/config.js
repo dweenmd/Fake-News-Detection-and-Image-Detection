@@ -6,5 +6,5 @@
  * Leave empty ("") when served directly from the FastAPI backend (/ui) or locally.
  */
 window.VERIFACT_CONFIG = window.VERIFACT_CONFIG || {
-  API_BASE: "",
+  API_BASE: "https://verifact-ai-backend-sl84.onrender.com",
 };
