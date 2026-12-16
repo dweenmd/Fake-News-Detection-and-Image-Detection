@@ -3,7 +3,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOST=0.0.0.0 \
-    PORT=7860
+    PORT=8080
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -32,6 +32,6 @@ USER user
 ENV HOME=/home/user \
     PATH=/home/user/.local/bin:$PATH
 
-EXPOSE 7860
+EXPOSE 8080
 
-CMD ["sh", "-c", "python scripts/hf_models.py download && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "python scripts/hf_models.py download && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

@@ -216,9 +216,9 @@ python -m http.server 3000
 
 ---
 
-## ☁️ Cloud Deployment (Hugging Face + Vercel)
+## ☁️ Cloud Deployment (Google Cloud Run + Hugging Face Hub + Vercel)
 
-This project separates **Code (GitHub)**, **Large Models/Datasets (Hugging Face Hub)**, **ML Backend (Hugging Face Spaces - Docker)**, and **Static Frontend (Vercel)**.
+This project separates **Code (GitHub)**, **Large Models/Datasets (Hugging Face Model Hub)**, **ML Backend (Google Cloud Run)**, and **Static Frontend (Vercel)**.
 
 ### Step 1: Upload Trained Models (and Optional Datasets) to Hugging Face Hub
 Create a **Write** token at Hugging Face Settings, then upload from your local machine:
@@ -228,23 +228,24 @@ python scripts/hf_models.py upload --repo <hf-username>/verifact-models --privat
 ```
 *(Omit `--include-data` for a lightweight deployment using models + live web search only.)*
 
-### Step 2: Deploy Backend to Hugging Face Spaces (Auto-Synced from GitHub)
-1. Create a **Docker (Blank)** Space on Hugging Face.
-2. In your Space **Settings → Variables and secrets**, configure:
+### Step 2: Deploy Backend to Google Cloud Run
+1. In **Google Cloud Console → Cloud Run → Create Service**, choose **Continuously deploy from a repository** and connect your GitHub repository using the root **`Dockerfile`** (or deploy via Cloud Shell with `gcloud run deploy`).
+2. Configure container resources & scaling:
+   - **Memory:** `2 GiB` (or `4 GiB` if `HF_DOWNLOAD_DATASETS=true`)
+   - **CPU:** `1` or `2` vCPU
+   - **Min instances:** `0` (stays free when idle), **Max instances:** `1`
+   - **Authentication:** Allow unauthenticated invocations (for public web access)
+3. Add **Environment Variables / Secrets**:
    - `HF_MODEL_REPO` = `<hf-username>/verifact-models`
    - `HF_TOKEN` = your Hugging Face token (required if your model repo is private)
-   - `HF_DOWNLOAD_DATASETS` = `true` (optional; set `false` for lightweight mode)
+   - `HF_DOWNLOAD_DATASETS` = `true` (or `false` for fast cold starts + live web search)
    - Optional API keys from `.env.example` (`GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`)
-3. In your GitHub repository **Settings → Secrets and variables → Actions**:
-   - **Secret:** `HF_TOKEN` (Hugging Face Write token)
-   - **Variable:** `HF_SPACE_REPO` = `<hf-username>/<space-name>`
-4. Push to `main` (or trigger **Sync Backend to Hugging Face Space** in GitHub Actions). The `Dockerfile` downloads models on startup and launches `uvicorn app.main:app` on port `7860`.
 
 ### Step 3: Deploy Frontend to Vercel
-1. Set your Space URL in `frontend/js/config.js`:
+1. Set your Cloud Run service URL in `frontend/js/config.js`:
    ```js
    window.VERIFACT_CONFIG = {
-     API_BASE: "https://<hf-username>-<space-name>.hf.space",
+     API_BASE: "https://<your-cloud-run-service>.run.app",
    };
    ```
 2. Import the GitHub repository in **Vercel** with **Root Directory** set to `frontend` and deploy.
