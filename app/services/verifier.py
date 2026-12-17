@@ -313,17 +313,17 @@ class VerificationOrchestrator:
                     "Both the trained ML classifier and retrieved news/archive sources support this claim.",
                     f"The bilingual ML pipeline classified this content as authentic ({conf_pct}% confidence) alongside {supporting} corroborating source(s).",
                 )
-            if conf_pct >= 70.0 and not has_sensational_cues:
+            if supporting >= 1 and strong_source_support:
                 return (
                     "SUPPORTED",
                     predicted_class,
                     conf_norm,
                     conf_pct,
-                    "Likely Real (ML Classifier)",
-                    "Writing pattern and lexical features strongly align with authentic journalism.",
-                    f"The trained ML classifier predicted Authentic/Real at {conf_pct}% confidence with no contradicting sources found.",
+                    "Corroborated by Trusted Sources",
+                    "Retrieved news/fact-check sources strongly corroborate this claim.",
+                    f"Found {supporting} strongly corroborating source(s) supporting this claim (ML authentic lean: {conf_pct}%).",
                 )
-            if (supporting == 0 or not strong_source_support) and strong_clickbait_framing:
+            if strong_clickbait_framing and supporting >= 1 and not strong_source_support:
                 return (
                     "MISLEADING",
                     predicted_class,
@@ -338,9 +338,9 @@ class VerificationOrchestrator:
                 predicted_class,
                 conf_norm,
                 conf_pct,
-                "Low Confidence • Uncorroborated",
-                "Model confidence is borderline or sensationalist wording is present without decisive corroborating sources.",
-                f"The classifier leaned authentic ({conf_pct}%), which is inconclusive without strong external corroboration.",
+                "Uncorroborated • ML Leans Authentic" if conf_pct >= 70.0 else "Low Confidence • Uncorroborated",
+                "No external corroborating or debunking sources were retrieved; ML style score alone cannot verify truth.",
+                f"Local ML model leaned authentic ({conf_pct}%), but no corroborating sources were retrieved to verify this claim.",
             )
 
         # Model predicted Fake
@@ -364,24 +364,14 @@ class VerificationOrchestrator:
                 "Retrieved fact-check/source evidence contradicts this claim alongside misinformation markers.",
                 f"Retrieved evidence contains {contradicting} contradicting report(s), corroborated by misinformation signals ({conf_pct}% confidence).",
             )
-        if conf_pct >= 60.0:
-            return (
-                "FALSE",
-                predicted_class,
-                conf_norm,
-                conf_pct,
-                "Likely False / Misinformation",
-                "Linguistic classification aligns with misinformation patterns with no corroborating evidence.",
-                f"The trained ML pipeline flagged misinformation patterns at {conf_pct}% confidence and no verifying sources corroborated the claim.",
-            )
         return (
             "UNVERIFIED",
             predicted_class,
             conf_norm,
             conf_pct,
-            "Borderline Suspicious Pattern",
-            "Low-confidence anomaly detected without conclusive external verification.",
-            f"Classifier leaned toward misinformation signals ({conf_pct}%), though confidence remains borderline.",
+            "Uncorroborated • ML Flags Suspicious Pattern" if conf_pct >= 60.0 else "Borderline Suspicious Pattern",
+            "No external debunking or corroborating sources were retrieved; ML pattern score alone cannot prove falsehood.",
+            f"Local ML model flagged misinformation style patterns ({conf_pct}%), but no external evidence was retrieved.",
         )
 
     def _finalize_text_or_url_report(

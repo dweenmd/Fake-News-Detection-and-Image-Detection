@@ -438,6 +438,18 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertEqual(out["detector_mode"], "gemini_vision")
         self.assertGreaterEqual(out["ai_probability"], 90.0)
 
+    def test_ml_high_confidence_without_evidence_returns_unverified(self):
+        for pred_label, conf in (("Real", 94.0), ("Fake", 94.0)):
+            with patch.object(self.test_orchestrator.classifier, "predict", return_value=(pred_label, conf, None)), patch.object(
+                self.test_orchestrator.retriever, "find_matches", return_value=[]
+            ):
+                res = self.client.post(
+                    "/api/verify/text",
+                    json={"text": "Some claim without any retrieved external evidence.", "language": "en"},
+                )
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["result"]["verdict"], "UNVERIFIED")
+
 
 if __name__ == "__main__":
     unittest.main()

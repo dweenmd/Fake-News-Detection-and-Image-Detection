@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from pathlib import Path
 import numpy as np
@@ -14,10 +15,27 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
 MODELS_DIR = Path(os.getenv("MODELS_DIR", BASE_DIR / "models"))
 
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+_HANDLE_RE = re.compile(r"@[A-Za-z0-9_]{2,30}")
+_BN_LEAKAGE_RE = re.compile(
+    r"(?:নিজস্ব প্রতিবেদক|প্রতিনিধি|অনলাইন ডেস্ক|স্টাফ রিপোর্টার|ফাইল ছবি|সংগৃহীত|বিস্তারিত পড়ুন|আরও পড়ুন|"
+    r"প্রথম আলো|যুগান্তর|কালের কণ্ঠ|ইত্তেফাক|সমকাল|বিবিসি বাংলা|বাংলানিউজ|জাগোনিউজ|ডেইলি স্টার)[^\n।]*",
+    re.IGNORECASE,
+)
+
+
+def clean_bn_leakage(text: str) -> str:
+    if not text:
+        return ""
+    s = _URL_RE.sub(" ", text)
+    s = _HANDLE_RE.sub(" ", s)
+    s = _BN_LEAKAGE_RE.sub(" ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
 
 def train_bangla_pipeline():
     print("==================================================")
-    print("🤖 VeriFact AI — Enhanced Bangla Training Pipeline")
+    print("🤖 VeriFact AI — Leakage-Free Bangla Training Pipeline")
     print("==================================================")
 
     auth_path = DATA_DIR / "Authentic-48K.csv"
@@ -29,8 +47,7 @@ def train_bangla_pipeline():
         fake_path = BASE_DIR / "Fake-1K.csv"
 
     if not auth_path.exists() or not fake_path.exists():
-        print(f"\n❌ Error: Bangla dataset not found!")
-        print(f"Looked in:\n  - {auth_path}\n  - {fake_path}")
+        print(f"\n❌ Error: Bangla dataset not found!\nLooked in:\n  - {auth_path}\n  - {fake_path}")
         sys.exit(1)
 
     print(f"Loading datasets from {DATA_DIR}...")
@@ -44,12 +61,13 @@ def train_bangla_pipeline():
 
     title_col = "headline" if "headline" in df.columns else "title"
     text_col = "content" if "content" in df.columns else "text"
-    df["headline_clean"] = df[title_col].fillna("").astype(str).str.strip()
-    df["content_clean"] = df[text_col].fillna("").astype(str).str.strip()
+    df["headline_clean"] = df[title_col].fillna("").astype(str).map(clean_bn_leakage)
+    df["content_clean"] = df[text_col].fillna("").astype(str).map(clean_bn_leakage)
     df["full_text"] = (df["headline_clean"] + " " + df["content_clean"]).str.strip()
 
-    # Remove empty and duplicate texts to prevent train/test leakage
-    df = df[df["full_text"].str.len() > 10].drop_duplicates(subset=["full_text"])
+    # Deduplicate normalized Bangla text BEFORE splitting to prevent train/test leakage
+    df["dedup_norm"] = df["full_text"].str.replace(r"[^\u0980-\u09FFa-zA-Z0-9]+", "", regex=True)
+    df = df[df["full_text"].str.len() > 10].drop_duplicates(subset=["dedup_norm"]).drop(columns=["dedup_norm"])
     df = df.sample(frac=1, random_state=42).reset_index(drop=True)
 
     print(f"  - Clean Authentic articles: {(df['label'] == 1).sum()}")
@@ -59,7 +77,7 @@ def train_bangla_pipeline():
         df, test_size=0.2, random_state=42, stratify=df["label"]
     )
 
-    # Augment training set ONLY with standalone headlines so short claims are classified accurately
+    # Augment training set ONLY with standalone headlines across both classes
     train_full = train_df[["full_text", "label"]].rename(columns={"full_text": "text"})
     train_hl = train_df[train_df["headline_clean"].str.len() >= 12][["headline_clean", "label"]].rename(
         columns={"headline_clean": "text"}
@@ -71,7 +89,7 @@ def train_bangla_pipeline():
     X_test = test_df["full_text"]
     y_test = test_df["label"]
 
-    print(f"Training Headline-Augmented Bangla TF-IDF + Logistic Regression on {len(X_train)} samples...")
+    print(f"Training Leakage-Free Headline-Augmented Bangla TF-IDF + LogisticRegression on {len(X_train)} samples...")
 
     pipeline = Pipeline([
         ("tfidf", TfidfVectorizer(
