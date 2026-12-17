@@ -85,7 +85,8 @@ Fake-News-Detection-and-Image-Detection/
 │       ├── reverse_image.py             # Perceptual hash & reverse image checks
 │       ├── retriever.py                 # Local TF-IDF retrieval + live search fallback
 │       ├── fact_check.py                # Google Fact Check & RSS corroboration
-│       ├── llm_synthesizer.py           # Optional Gemini evidence summary
+│       ├── llm_synthesizer.py           # Optional Gemini evidence reasoning & summary
+│       ├── nli_verifier.py              # Optional ONNX INT8 NLI claim-vs-evidence verifier
 │       ├── scraper.py                   # Trafilatura article extractor
 │       ├── video_verifier.py            # Keyframe extraction helper
 │       ├── database.py                  # SQLite verification history store
@@ -102,10 +103,11 @@ Fake-News-Detection-and-Image-Detection/
 │       └── background-engine.js
 │
 ├── pipelines/                           # ML Training & Evaluation Pipelines
-│   ├── train_en.py                      # English ISOT TF-IDF + LogisticRegression
-│   ├── train_bn.py                      # Bangla BanFakeNews Word+Char FeatureUnion
+│   ├── train_en.py                      # Leakage-free English TF-IDF + LogisticRegression
+│   ├── train_bn.py                      # Leakage-free Bangla TF-IDF + LogisticRegression
+│   ├── train_nli_colab.py               # Colab/Kaggle NLI fine-tuning & ONNX INT8 export
 │   ├── compare_models.py                # Benchmark model comparison
-│   ├── evaluate.py                      # Validation metrics
+│   ├── evaluate.py                      # Short-claim holdout evaluation (data/eval_claims.json)
 │   └── build_mega_dataset.py            # Dataset aggregation utilities
 │
 ├── scripts/                             # Operational & Deployment Scripts
@@ -137,13 +139,15 @@ Fake-News-Detection-and-Image-Detection/
 ## 🔬 Key Capabilities
 
 1. **Bilingual Text Fake News Detection (EN & BN):**
-   - Automatic script detection (`detect_language`) routes claims to English (ISOT-trained) or Bangla (BanFakeNews Word+Char `FeatureUnion`) pipelines with stylometric/clickbait pattern explainability.
-2. **Image Forensics & AI-Image Checks:**
-   - Computes Error Level Analysis (ELA) residuals (`ela_mean`, `ela_std`, `ela_max`, `high_error_ratio`) plus edge/saturation statistics, EXIF editing-software signatures, perceptual hash (`pHash`) reuse matching, and optional Hugging Face AI-image classification.
-3. **Hybrid Ground-Truth Retrieval & Fact-Checking:**
-   - Cross-references claims against cached verified archives (`True.csv`, `Authentic-48K.csv`) when present, with graceful fallback to live web search (DuckDuckGo / Google News RSS / optional Google Fact Check API).
-4. **SSRF-Protected URL Scraping:**
-   - Sanitizes submitted URLs and blocks loopback, private, and cloud-metadata IP ranges before scraping with `trafilatura`.
+   - Automatic script detection (`detect_language`) routes claims to leakage-free, headline-augmented English or Bangla TF-IDF + LogisticRegression pipelines with stylometric/clickbait pattern explainability.
+2. **Evidence-First Verdict Policy:**
+   - Local ML acts strictly as a stylistic signal; claims without retrieved corroborating or contradicting evidence return `UNVERIFIED` rather than overconfident `SUPPORTED`/`FALSE` guesses.
+3. **Image Forensics & AI-Image Checks:**
+   - Computes Error Level Analysis (ELA) residuals (`ela_mean`, `ela_std`, `ela_max`, `high_error_ratio`) plus edge/saturation statistics, EXIF editing-software signatures, perceptual hash (`dHash`) reuse matching, and deep-learning AI-image classification (HF ViT / Vision API).
+4. **Hybrid Ground-Truth Retrieval & Fact-Checking:**
+   - Cross-references claims against cached verified archives (`True.csv`, `Authentic-48K.csv`) when present, alongside concurrent live search (Google News RSS, DuckDuckGo, Google Fact Check API) and LLM evidence-grounded reasoning (`gemini-3.1-flash-lite` with fallbacks).
+5. **SSRF-Protected URL Scraping & Satire Portal Detection:**
+   - Sanitizes submitted URLs, blocks loopback/private/cloud-metadata IP ranges before scraping with `trafilatura`, excludes self-domain corroboration, and flags known satire domains.
 
 ---
 
@@ -275,8 +279,11 @@ python scripts/hf_models.py upload --repo dweenmd/verifact-models --private
 ## 🧪 Testing & Diagnostics
 
 ```bash
-# Check local datasets, models, and modules
-python check.py
+# Check local datasets, models, modules, and API configuration
+python scripts/check_system.py
+
+# Evaluate EN & BN models on short-claim holdout benchmark
+python pipelines/evaluate.py
 
 # Run automated unit & API tests
 python -m unittest discover -s tests -v
