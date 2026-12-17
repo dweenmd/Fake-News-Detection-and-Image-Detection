@@ -292,17 +292,31 @@
               </button>
               <button
                 type="button"
-                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:border-[var(--text-subtle)] transition-colors"
+                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:border-emerald-500/50 transition-colors"
                 data-sample-text="NASA confirms discovery of water molecules on the sunlit surface of the Moon using the SOFIA airborne observatory."
               >
-                EN Sample
+                Real (EN)
               </button>
               <button
                 type="button"
-                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:border-[var(--text-subtle)] transition-colors"
+                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-red-700 dark:text-red-300 hover:border-red-500/50 transition-colors"
+                data-sample-text="SHOCKING: NASA secretly confirms Earth will experience 15 days of total darkness next month!"
+              >
+                Fake (EN)
+              </button>
+              <button
+                type="button"
+                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:border-emerald-500/50 transition-colors"
+                data-sample-text="বাংলাদেশে পদ্মা সেতু দিয়ে প্রতিদিন হাজার হাজার যানবাহন ও যাত্রী পারাপার হচ্ছে।"
+              >
+                সত্য (বাংলা)
+              </button>
+              <button
+                type="button"
+                class="sample-claim-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-red-700 dark:text-red-300 hover:border-red-500/50 transition-colors"
                 data-sample-text="পদ্মা সেতুতে আজ থেকে সকল মোটরসাইকেল চলাচল সম্পূর্ণ বিনামূল্যে উন্মুক্ত ঘোষণা করেছে বাংলাদেশ সেতু কর্তৃপক্ষ।"
               >
-                বাংলা স্যাম্পল
+                ভুয়া (বাংলা)
               </button>
               <button
                 type="button"
@@ -374,13 +388,34 @@
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-medium text-[var(--text-muted)]">Sample URL:</span>
+              <span class="text-xs font-medium text-[var(--text-muted)]">Demo Links:</span>
+              <button
+                type="button"
+                class="sample-url-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:border-emerald-500/50 transition-colors"
+                data-sample-url="https://www.bbc.com/news"
+              >
+                BBC News (Real)
+              </button>
+              <button
+                type="button"
+                class="sample-url-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:border-emerald-500/50 transition-colors"
+                data-sample-url="https://science.nasa.gov/moon/"
+              >
+                NASA Moon (Real)
+              </button>
               <button
                 type="button"
                 class="sample-url-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-colors"
-                data-sample-url="https://www.bbc.com/news"
+                data-sample-url="https://www.factcheck.org/"
               >
-                bbc.com/news
+                FactCheck.org
+              </button>
+              <button
+                type="button"
+                class="sample-url-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-colors"
+                data-sample-url="https://rumorscanner.com/"
+              >
+                Rumor Scanner (BD)
               </button>
             </div>
 
@@ -451,6 +486,26 @@
                 Paste from Clipboard
               </button>
             </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-medium text-[var(--text-muted)]">Demo Images:</span>
+            <button
+              type="button"
+              class="sample-image-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:border-emerald-500/50 transition-colors"
+              data-sample-image="assets/samples/real_photo.jpg"
+              data-sample-name="real_photo.jpg"
+            >
+              Real Photo Sample
+            </button>
+            <button
+              type="button"
+              class="sample-image-btn px-2.5 py-1.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-red-700 dark:text-red-300 hover:border-red-500/50 transition-colors"
+              data-sample-image="assets/samples/ai_generated.jpg"
+              data-sample-name="ai_generated.jpg"
+            >
+              AI-Generated Sample
+            </button>
           </div>
 
           <!-- Selected File Preview & Quality Settings -->

@@ -1950,6 +1950,23 @@
       dom.replaceImageBtn.addEventListener("click", () => dom.imageFileInput.click());
     }
     if (dom.removeImageBtn) dom.removeImageBtn.addEventListener("click", clearSelectedImage);
+    document.querySelectorAll(".sample-image-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const imgPath = btn.getAttribute("data-sample-image");
+        const imgName = btn.getAttribute("data-sample-name") || "sample.jpg";
+        if (!imgPath) return;
+        hideHomeError();
+        try {
+          const resp = await window.fetch(imgPath);
+          if (!resp.ok) throw new Error("Failed to load sample image.");
+          const blob = await resp.blob();
+          const file = new File([blob], imgName, { type: blob.type || "image/jpeg" });
+          selectImageFile(file);
+        } catch (err) {
+          showHomeError(err && err.message ? err.message : "Could not load sample image.");
+        }
+      });
+    });
 
     if (dom.elaQualitySlider && dom.elaQualityValue) {
       dom.elaQualitySlider.addEventListener("input", () => {
