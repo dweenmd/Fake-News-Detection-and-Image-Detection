@@ -191,9 +191,12 @@ class ImageDetectorService:
 
         ela_png_bytes: Optional[bytes] = None
         if render_ela_png:
-            # Amplify RGB error difference map so localized re-compression contrasts visibly
-            max_chan = float(np.max(diff_arr))
-            gain = 14.0 if max_chan <= 18.0 else min(18.0, max(6.0, 225.0 / max_chan))
+            # Use 99.5th percentile instead of absolute max so single outlier edge pixels
+            # do not crush the entire ELA heatmap to black.
+            ref_chan = float(np.percentile(diff_arr, 99.5)) if diff_arr.size > 0 else 0.0
+            if ref_chan <= 0.0:
+                ref_chan = float(np.max(diff_arr)) if diff_arr.size > 0 else 0.0
+            gain = 18.0 if ref_chan <= 0.0 else min(32.0, max(10.0, 220.0 / ref_chan))
             scaled = np.clip(diff_arr * gain, 0, 255).astype(np.uint8)
             ela_vis = Image.fromarray(scaled, mode="RGB")
             out_buf = BytesIO()

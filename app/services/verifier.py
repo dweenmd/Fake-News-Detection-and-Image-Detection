@@ -75,9 +75,9 @@ def _classify_evidence_relationship(match: Dict[str, Any], claim_text: str) -> s
             return "Related Information"
         return "Insufficient Evidence"
 
-    if sim >= 0.65:
+    if sim >= 0.72:
         return "Supports Claim"
-    if sim >= 0.32:
+    if sim >= 0.35:
         return "Related Information"
     return "Insufficient Evidence"
 
@@ -212,7 +212,11 @@ class VerificationOrchestrator:
         text_lower = input_text.lower()
         triggers = SENSATIONAL_BN_TRIGGERS if lang_code == "bn" else SENSATIONAL_EN_TRIGGERS
         matched_triggers = [t for t in triggers if t in text_lower]
-        has_sensational_cues = bool(matched_triggers) or input_text.count("!") >= 2
+        has_sensational_cues = (
+            bool(matched_triggers)
+            or input_text.count("!") >= 2
+            or (len(input_text) <= 200 and "!" in input_text)
+        )
         strong_clickbait_framing = (len(matched_triggers) >= 2) or (
             bool(matched_triggers) and ("!" in input_text or "??" in input_text)
         )
@@ -268,6 +272,15 @@ class VerificationOrchestrator:
         conf_norm = round(raw_confidence_pct / 100.0, 4)
         conf_pct = round(raw_confidence_pct, 1)
 
+        has_fact_check_support = any(
+            s.get("source_type") == "fact_check_api" and s.get("relationship") == "Supports Claim"
+            for s in analyzed_sources
+        )
+        strong_source_support = has_fact_check_support or any(
+            s.get("relationship") == "Supports Claim" and float(s.get("similarity_score", 0.0)) >= 0.78
+            for s in analyzed_sources
+        )
+
         if predicted_class == "real":
             if contradicting > 0:
                 return (
@@ -279,7 +292,7 @@ class VerificationOrchestrator:
                     "Writing style looks authentic, but retrieved fact-checks or sources contradict the claim.",
                     f"The ML classifier scored the text as likely real ({conf_pct}%), yet {contradicting} retrieved source(s) indicate contradictions or debunking coverage.",
                 )
-            if supporting >= 1 and conf_pct >= 55.0:
+            if supporting >= 1 and conf_pct >= 55.0 and (not has_sensational_cues or strong_source_support):
                 return (
                     "SUPPORTED",
                     predicted_class,
@@ -289,7 +302,7 @@ class VerificationOrchestrator:
                     "Both the trained ML classifier and retrieved news/archive sources support this claim.",
                     f"The bilingual ML pipeline classified this content as authentic ({conf_pct}% confidence) alongside {supporting} corroborating source(s).",
                 )
-            if conf_pct >= 65.0 and not has_sensational_cues:
+            if conf_pct >= 70.0 and not has_sensational_cues:
                 return (
                     "SUPPORTED",
                     predicted_class,
@@ -299,15 +312,15 @@ class VerificationOrchestrator:
                     "Writing pattern and lexical features strongly align with authentic journalism.",
                     f"The trained ML classifier predicted Authentic/Real at {conf_pct}% confidence with no contradicting sources found.",
                 )
-            if supporting == 0 and strong_clickbait_framing:
+            if (supporting == 0 or not strong_source_support) and strong_clickbait_framing:
                 return (
                     "MISLEADING",
                     predicted_class,
                     conf_norm,
                     conf_pct,
                     "Sensationalist Clickbait Framing",
-                    "Clickbait or rumor phrasing detected without any corroborating news sources.",
-                    f"Although surface tokens resembled news prose ({conf_pct}%), sensationalist/rumor triggers ({', '.join(matched_triggers[:3])}) appeared with zero corroborating coverage.",
+                    "Clickbait or rumor phrasing detected without strong corroborating news sources.",
+                    f"Sensationalist/rumor triggers ({', '.join(matched_triggers[:3]) or 'clickbait punctuation'}) appeared without decisive corroborating coverage.",
                 )
             return (
                 "UNVERIFIED",
@@ -315,8 +328,8 @@ class VerificationOrchestrator:
                 conf_norm,
                 conf_pct,
                 "Low Confidence • Uncorroborated",
-                "Model confidence is borderline or sensationalist wording is present without corroborating sources.",
-                f"The classifier leaned authentic ({conf_pct}%), which is below the decisive confidence threshold without matching external sources.",
+                "Model confidence is borderline or sensationalist wording is present without decisive corroborating sources.",
+                f"The classifier leaned authentic ({conf_pct}%), which is inconclusive without strong external corroboration.",
             )
 
         # Model predicted Fake
@@ -679,7 +692,9 @@ class VerificationOrchestrator:
             or float(feats.get("high_error_ratio", 0.0)) >= 0.05
         )
 
-        # Synthesize honest multimodal image verdict prioritizing strong forensic findings
+        # Synthesize honest multimodal image verdict prioritizing strong forensic findings.
+        # Clean ELA alone CANNOT verify whether a PNG/photo is real vs AI-generated.
+        conf_pct: Optional[float]
         if ai_label == "AI_GENERATED":
             verdict = "FALSE"
             predicted_class = "ai_generated"
@@ -699,7 +714,7 @@ class VerificationOrchestrator:
             predicted_class = "likely_real_photo"
             conf_pct = float(ai_generation.get("real_probability") or analysis.get("confidence", 75.0))
             status_label = "Likely Real Photograph"
-            summary = "Vision Transformer AI check indicates a real photograph with no strong tampering or recycled-media match."
+            summary = "Deep-learning AI image check indicates a real photograph with no strong tampering or recycled-media match."
         elif strong_ela_tampering:
             verdict = "MISLEADING"
             predicted_class = "possible_edited_media"
@@ -713,13 +728,20 @@ class VerificationOrchestrator:
             status_label = "Compression Anomaly • Low Confidence"
             summary = "Mild compression discrepancy detected without conclusive AI or tampering proof."
         else:
-            verdict = "SUPPORTED"
-            predicted_class = "uniform_spectrum"
-            conf_pct = float(analysis.get("confidence", 75.0))
-            status_label = analysis["review_badge"]
-            summary = "No strong AI-generation marker, recycled-media match, or concentrated ELA tampering anomaly was flagged."
+            verdict = "UNVERIFIED"
+            predicted_class = "inconclusive_ai_check"
+            if ai_generation.get("detector_mode") == "metadata_only_fallback":
+                conf_pct = None
+                status_label = "AI Check Offline • No ELA Anomaly"
+            else:
+                conf_pct = ai_generation.get("confidence")
+                status_label = "Inconclusive • AI Check Borderline"
+            summary = (
+                "No AI metadata marker or JPEG splicing anomaly was detected, "
+                "but AI generation could not be conclusively ruled out."
+            )
 
-        conf_norm = round(conf_pct / 100.0, 4)
+        conf_norm = round(conf_pct / 100.0, 4) if conf_pct is not None else None
 
         # Build evidence sources from reverse image matches + fact-check claims
         evidence_raw: List[Dict[str, Any]] = []

@@ -250,6 +250,66 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertEqual(data["verification_type"], "video")
         self.assertEqual(data["video_forensics"]["frame_count_analyzed"], 2)
 
+    def test_clean_png_without_hf_detector_is_unverified_not_supported(self):
+        # Clean PNG without AI metadata must NOT be marked SUPPORTED (Likely Real) when AI ViT is offline
+        img = Image.new("RGB", (256, 256), color=(120, 150, 190))
+        buf = BytesIO()
+        img.save(buf, format="PNG")
+        res = self.client.post(
+            "/api/verify/image",
+            files={"file": ("clean_ai_like.png", buf.getvalue(), "image/png")},
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["result"]["verdict"], "UNVERIFIED")
+        self.assertEqual(data["result"]["predicted_class"], "inconclusive_ai_check")
+        self.assertIsNone(data["result"]["confidence_percent"])
+
+    def test_ai_detector_parses_ai_and_hum_labels(self):
+        ai_parsed = AIImageDetectorService._parse_classification_scores([
+            {"label": "ai", "score": 0.992},
+            {"label": "hum", "score": 0.008},
+        ])
+        self.assertIsNotNone(ai_parsed)
+        self.assertGreater(ai_parsed["ai_probability"], 99.0)
+        self.assertLess(ai_parsed["real_probability"], 1.0)
+
+        real_parsed = AIImageDetectorService._parse_classification_scores([
+            {"label": "hum", "score": 0.94},
+            {"label": "ai", "score": 0.06},
+        ])
+        self.assertIsNotNone(real_parsed)
+        self.assertGreater(real_parsed["real_probability"], 93.0)
+
+    def test_unrelated_bangla_rss_headline_does_not_support_sensational_claim(self):
+        unrelated_rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>\xe0\xa6\xae\xe0\xa6\xa8\xe0\xa7\x87\xe0\xa6\xb0 \xe0\xa6\x96\xe0\xa6\xac\xe0\xa6\xb0 \xe0\xa6\x95\xe0\xa6\xbf \xe0\xa6\x8f\xe0\xa6\xac\xe0\xa6\xbe\xe0\xa6\xb0 \xe0\xa6\xac\xe0\xa6\xb2\xe0\xa7\x87 \xe0\xa6\xa6\xe0\xa7\x87\xe0\xa6\xac\xe0\xa7\x87 \xe0\xa6\xa8\xe0\xa6\xa4\xe0\xa7\x81\xe0\xa6\xa8 \xe0\xa6\xaa\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xaf\xe0\xa7\x81\xe0\xa6\x95\xe0\xa7\x8d\xe0\xa6\xa4\xe0\xa6\xbf - Channel 24</title>
+            <link>https://www.channel24bd.tv/tech/example</link>
+            <pubDate>Sun, 29 Nov 2026 08:41:00 GMT</pubDate>
+            <source url="https://www.channel24bd.tv">Channel 24</source>
+          </item>
+        </channel></rss>"""
+
+        class _FakeResp:
+            content = unrelated_rss
+            def raise_for_status(self):
+                return None
+
+        claim = "প্রযুক্তি সংবাদ: নতুন AI আবিষ্কার! এবার AI নিজেই শিক্ষার্থীদের হয়ে পরীক্ষার হলে বসতে চায়!"
+        with patch("app.services.retriever.requests.get", return_value=_FakeResp()):
+            matches = self.test_orchestrator.retriever._query_google_news_rss(claim, "bn", top_k=3)
+        self.assertTrue(all(m["similarity_score"] < 0.72 for m in matches))
+
+        with patch("app.services.retriever.RetrieverService._query_live_search", return_value=matches), patch.object(
+            self.test_orchestrator.retriever, "_query_local_archive", return_value=[]
+        ):
+            res = self.client.post("/api/verify/text", json={"text": claim, "language": "bn"})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertNotEqual(data["result"]["verdict"], "SUPPORTED")
+
 
 if __name__ == "__main__":
     unittest.main()

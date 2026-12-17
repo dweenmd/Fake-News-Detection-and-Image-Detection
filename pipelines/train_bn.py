@@ -86,6 +86,7 @@ def train_bangla_pipeline():
         ("clf", LogisticRegression(
             C=3.0,
             solver="liblinear",
+            class_weight="balanced",
             max_iter=300,
             random_state=42,
         ))

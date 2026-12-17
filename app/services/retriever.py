@@ -39,6 +39,29 @@ except ImportError:
     DDGS_AVAILABLE = False
 
 
+BN_STOPWORDS = {
+    "এবং", "আর", "বা", "ও", "এই", "সেই", "তা", "তারা", "তার", "তাদের", "একটি", "এক", "হয়ে", "হয়ে",
+    "হয়", "হয়", "হবে", "হচ্ছে", "হয়েছে", "হয়েছে", "করা", "করে", "করছে", "করেছে", "থেকে", "জন্য",
+    "নিয়ে", "নিয়ে", "দিয়ে", "দিয়ে", "বলে", "বলেন", "দেবে", "নেবে", "আছে", "ছিল", "নয়", "নয়",
+    "কথা", "সব", "এবার", "নতুন", "কি", "কী", "যে", "যেন", "তবে", "কিন্তু", "সকল", "উপর", "মধ্যে",
+}
+EN_STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by", "from",
+    "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "can",
+    "could", "may", "might", "this", "that", "these", "those", "it", "its", "as", "not", "no", "new",
+    "now", "says", "said", "report", "news", "latest",
+}
+
+
+def _extract_content_tokens(text: str, lang: str) -> set:
+    stops = BN_STOPWORDS if lang == "bn" else EN_STOPWORDS
+    raw = re.findall(r"[\u0980-\u09FF\w]+", (text or "").lower())
+    filtered = {w for w in raw if len(w) >= 2 and w not in stops}
+    if filtered:
+        return filtered
+    return {w for w in raw if len(w) >= 2}
+
+
 def extract_search_terms(text: str, max_words: int = 10) -> str:
     """Extracts a concise, clean query suitable for search engines."""
     if not text:
@@ -242,7 +265,8 @@ class RetrieverService:
             root = ET.fromstring(resp.content)
             items = root.findall(".//item")
 
-            q_tokens = {w for w in re.findall(r"[\u0980-\u09FF\w]+", search_query.lower()) if len(w) >= 2}
+            q_tokens = _extract_content_tokens(search_query, lang)
+            min_shared = 2 if len(q_tokens) >= 3 else 1
             for item in items[: max(top_k * 2, 5)]:
                 raw_title = (item.findtext("title") or "").strip()
                 link = (item.findtext("link") or "").strip()
@@ -255,12 +279,16 @@ class RetrieverService:
                 if " - " in raw_title and publisher and raw_title.endswith(publisher):
                     clean_title = raw_title[: -(len(publisher) + 3)].strip()
 
-                t_tokens = {w for w in re.findall(r"[\u0980-\u09FF\w]+", clean_title.lower()) if len(w) >= 2}
-                overlap = len(q_tokens.intersection(t_tokens)) / max(len(q_tokens), 1)
-                if overlap < 0.25:
+                t_tokens = _extract_content_tokens(clean_title, lang)
+                shared = q_tokens.intersection(t_tokens)
+                if len(shared) < min_shared:
+                    continue
+                overlap = len(shared) / max(len(q_tokens), 1)
+                if overlap < 0.30:
                     continue
 
-                score = round(min(0.48 + (overlap * 0.48), 0.96), 2)
+                # Honest similarity score: only very high content-token overlap reaches >= 0.72 ("Supports Claim")
+                score = round(min(0.20 + (overlap * 0.76), 0.96), 2)
                 results.append({
                     "source_type": "google_news_rss",
                     "source_label": publisher,
@@ -290,14 +318,21 @@ class RetrieverService:
                 return results
 
             region = "bn-bd" if lang == "bn" else "wt-wt"
+            q_tokens = _extract_content_tokens(search_query, lang)
+            min_shared = 2 if len(q_tokens) >= 3 else 1
             with DDGS() as ddgs:
                 live_items = list(ddgs.text(search_query, max_results=top_k, region=region))
                 for item in live_items:
                     body = item.get("body", "")
-                    q_words = set(search_query.lower().split())
-                    b_words = set(body.lower().split())
-                    overlap = len(q_words.intersection(b_words)) / max(len(q_words), 1)
-                    score = round(min(0.50 + (overlap * 0.45), 0.95), 2)
+                    title = item.get("title", "")
+                    b_tokens = _extract_content_tokens(f"{title} {body}", lang)
+                    shared = q_tokens.intersection(b_tokens)
+                    if len(shared) < min_shared:
+                        continue
+                    overlap = len(shared) / max(len(q_tokens), 1)
+                    if overlap < 0.25:
+                        continue
+                    score = round(min(0.20 + (overlap * 0.75), 0.95), 2)
 
                     results.append({
                         "source_type": "live_web_search",

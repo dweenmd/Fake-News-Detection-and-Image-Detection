@@ -14,7 +14,7 @@ services:
       - key: HF_DOWNLOAD_DATASETS
         value: "false"
       - key: ENABLE_HF_AI_IMAGE_DETECTOR
-        value: "false"
+        value: "true"
       - key: STATELESS_STORAGE
         value: "true"
       - key: HF_TOKEN

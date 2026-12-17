@@ -894,11 +894,19 @@
     if (dom.resConfidenceNote) {
       const technical = report.technical || {};
       if (!hasConf) {
-        dom.resConfidenceNote.textContent = "Evidence / retrieval only";
+        dom.resConfidenceNote.textContent = vType === "image"
+          ? "AI detector offline (ELA clean only)"
+          : "Evidence / retrieval only";
       } else if (vType === "image") {
-        dom.resConfidenceNote.textContent = technical.model_loaded
-          ? "Forensic classifier score (non-conclusive)"
-          : "Heuristic baseline score (non-conclusive)";
+        if (r.predicted_class === "ai_generated") {
+          dom.resConfidenceNote.textContent = "AI-image classifier probability";
+        } else if (r.predicted_class === "likely_real_photo") {
+          dom.resConfidenceNote.textContent = "AI-image real-photo probability";
+        } else {
+          dom.resConfidenceNote.textContent = technical.model_loaded
+            ? "Forensic classifier score (non-conclusive)"
+            : "Heuristic baseline score (non-conclusive)";
+        }
       } else {
         dom.resConfidenceNote.textContent = `Class: ${r.predicted_class || "Evaluated"}`;
       }

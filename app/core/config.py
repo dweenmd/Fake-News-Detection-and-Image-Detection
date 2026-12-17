@@ -69,7 +69,8 @@ class Settings:
 
     # Deep Learning AI-Image Detector Settings
     ENABLE_HF_AI_IMAGE_DETECTOR: bool = os.getenv("ENABLE_HF_AI_IMAGE_DETECTOR", "false").lower() == "true"
-    HF_AI_IMAGE_MODEL: str = os.getenv("HF_AI_IMAGE_MODEL", "umm-maybe/AI-image-detector").strip()
+    HF_AI_IMAGE_MODEL: str = os.getenv("HF_AI_IMAGE_MODEL", "Ateeqq/ai-vs-human-image-detector").strip()
+    HF_TOKEN: str = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_HUB_TOKEN") or "").strip()
 
     # Media Upload & Perceptual Hash Limits
     PHASH_HAMMING_THRESHOLD: int = int(os.getenv("PHASH_HAMMING_THRESHOLD", "10"))

@@ -1,7 +1,12 @@
+import base64
 from importlib.util import find_spec
 from io import BytesIO
+import json
+import re
 import threading
 from typing import Any, Dict, List, Optional
+
+import requests
 
 from app.core.config import settings
 
@@ -22,6 +27,8 @@ AI_METADATA_MARKERS = {
     "dall-e": "OpenAI DALL-E",
     "dall·e": "OpenAI DALL-E",
     "openai": "OpenAI Image Generator",
+    "chatgpt": "ChatGPT / OpenAI Image Generator",
+    "gpt-image": "OpenAI GPT-Image",
     "stable diffusion": "Stable Diffusion",
     "automatic1111": "Stable Diffusion (Automatic1111)",
     "comfyui": "ComfyUI / Stable Diffusion",
@@ -31,6 +38,7 @@ AI_METADATA_MARKERS = {
     "firefly": "Adobe Firefly",
     "made with google ai": "Google AI / Imagen",
     "google imagen": "Google Imagen",
+    "synthid": "Google SynthID / Imagen",
     "trainedalgorithmicmedia": "C2PA Trained Algorithmic Media (AI)",
     "digitalcapture": None,
     "bing image creator": "Microsoft Designer / Bing Image Creator",
@@ -38,7 +46,14 @@ AI_METADATA_MARKERS = {
     "ideogram": "Ideogram AI",
     "flux.1": "Flux AI",
     "recraft": "Recraft AI",
+    "runwayml": "Runway AI",
+    "kling ai": "Kling AI",
+    "grok aurora": "Grok Aurora AI",
+    "imagine with meta ai": "Meta AI",
 }
+
+AI_LABEL_TOKENS = {"artificial", "ai", "fake", "generated", "synthetic"}
+REAL_LABEL_TOKENS = {"human", "hum", "real", "authentic", "natural"}
 
 AI_PNG_INFO_KEYS = ("parameters", "prompt", "workflow", "sd-metadata", "Dream", "Comment")
 
@@ -54,9 +69,13 @@ class AIImageDetectorService:
         self,
         enable_hf: Optional[bool] = None,
         hf_model_name: Optional[str] = None,
+        hf_token: Optional[str] = None,
+        gemini_api_key: Optional[str] = None,
     ):
         self.enable_hf = settings.ENABLE_HF_AI_IMAGE_DETECTOR if enable_hf is None else enable_hf
         self.hf_model_name = hf_model_name or settings.HF_AI_IMAGE_MODEL
+        self.hf_token = settings.HF_TOKEN if hf_token is None else hf_token
+        self.gemini_api_key = settings.GEMINI_API_KEY if gemini_api_key is None else gemini_api_key
         self._hf_clf = None
         self._hf_load_attempted = False
         self._hf_error: Optional[str] = None
@@ -64,7 +83,7 @@ class AIImageDetectorService:
 
     @property
     def is_hf_available(self) -> bool:
-        return bool(self.enable_hf and TRANSFORMERS_AVAILABLE)
+        return bool(self.enable_hf and (TRANSFORMERS_AVAILABLE or self.hf_token))
 
     def _ensure_hf_pipeline(self):
         if not self.enable_hf:
@@ -164,6 +183,41 @@ class AIImageDetectorService:
             "has_c2pa": has_c2pa_box,
         }
 
+    @staticmethod
+    def _parse_classification_scores(outputs: Any) -> Optional[Dict[str, float]]:
+        if not isinstance(outputs, list) or not outputs:
+            return None
+
+        ai_score = 0.0
+        real_score = 0.0
+        for item in outputs:
+            if not isinstance(item, dict):
+                continue
+            lbl = str(item.get("label", "")).lower().strip()
+            tokens = {t for t in re.split(r"[^a-z0-9]+", lbl) if t}
+            score = float(item.get("score", 0.0))
+            if tokens & AI_LABEL_TOKENS:
+                ai_score = max(ai_score, score)
+            elif tokens & REAL_LABEL_TOKENS:
+                real_score = max(real_score, score)
+
+        if ai_score == 0.0 and real_score == 0.0:
+            return None
+        if real_score == 0.0:
+            real_score = max(0.0, 1.0 - ai_score)
+        if ai_score == 0.0:
+            ai_score = max(0.0, 1.0 - real_score)
+
+        total = ai_score + real_score
+        if total > 0:
+            ai_score /= total
+            real_score /= total
+
+        return {
+            "ai_probability": round(ai_score * 100.0, 2),
+            "real_probability": round(real_score * 100.0, 2),
+        }
+
     def _run_hf_classifier(self, img: "Image.Image") -> Optional[Dict[str, float]]:
         clf = self._ensure_hf_pipeline()
         if clf is None:
@@ -172,37 +226,85 @@ class AIImageDetectorService:
         try:
             rgb = img.convert("RGB")
             outputs = clf(rgb)
-            if not isinstance(outputs, list) or not outputs:
-                return None
-
-            ai_score = 0.0
-            real_score = 0.0
-            for item in outputs:
-                lbl = str(item.get("label", "")).lower()
-                score = float(item.get("score", 0.0))
-                if any(k in lbl for k in ("artificial", "ai", "fake", "generated", "synthetic")):
-                    ai_score = max(ai_score, score)
-                elif any(k in lbl for k in ("human", "real", "authentic", "natural")):
-                    real_score = max(real_score, score)
-
-            if ai_score == 0.0 and real_score == 0.0:
-                return None
-            if real_score == 0.0:
-                real_score = max(0.0, 1.0 - ai_score)
-            if ai_score == 0.0:
-                ai_score = max(0.0, 1.0 - real_score)
-
-            total = ai_score + real_score
-            if total > 0:
-                ai_score /= total
-                real_score /= total
-
-            return {
-                "ai_probability": round(ai_score * 100.0, 2),
-                "real_probability": round(real_score * 100.0, 2),
-            }
+            return self._parse_classification_scores(outputs)
         except Exception as exc:
             self._hf_error = str(exc)
+            return None
+
+    def _run_hf_inference_api(self, image_bytes: bytes, timeout: int = 12) -> Optional[Dict[str, float]]:
+        if not self.enable_hf or not self.hf_token:
+            return None
+        url = f"https://router.huggingface.co/hf-inference/models/{self.hf_model_name}"
+        headers = {
+            "Authorization": f"Bearer {self.hf_token}",
+            "Content-Type": "application/octet-stream",
+        }
+        try:
+            resp = requests.post(url, headers=headers, data=image_bytes, timeout=timeout)
+            resp.raise_for_status()
+            parsed = self._parse_classification_scores(resp.json())
+            return parsed
+        except Exception as exc:
+            self._hf_error = str(exc)
+            return None
+
+    def _run_gemini_vision_classifier(self, img: "Image.Image", timeout: int = 14) -> Optional[Dict[str, float]]:
+        if not self.gemini_api_key:
+            return None
+        try:
+            buf = BytesIO()
+            rgb = img.convert("RGB")
+            if max(rgb.size) > 1024:
+                rgb = rgb.copy()
+                rgb.thumbnail((1024, 1024))
+            rgb.save(buf, format="JPEG", quality=88)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            return None
+
+        prompt = (
+            "Analyze this image strictly for signs of AI generation vs authentic camera photography "
+            "(lighting physics, skin/hair/fabric micro-texture, anatomy/hands/eyes, background coherence, "
+            "rendered text artifacts, synthetic smoothness). Return ONLY JSON with numeric keys: "
+            '{"ai_probability": 0-100, "real_probability": 0-100}.'
+        )
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.GEMINI_MODEL}:generateContent?key={self.gemini_api_key}"
+        )
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                    ]
+                }
+            ],
+            "generationConfig": {"temperature": 0.1, "maxOutputTokens": 120},
+        }
+        try:
+            resp = requests.post(url, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return None
+            parts = (candidates[0].get("content") or {}).get("parts") or []
+            raw_text = " ".join(str(p.get("text", "")) for p in parts).strip()
+            m = re.search(r"\{[\s\S]*?\}", raw_text)
+            if not m:
+                return None
+            parsed = json.loads(m.group(0))
+            ai_p = max(0.0, min(100.0, float(parsed.get("ai_probability", 0.0))))
+            real_p = max(0.0, min(100.0, float(parsed.get("real_probability", 100.0 - ai_p))))
+            total = ai_p + real_p
+            if total <= 0:
+                return None
+            ai_p = round((ai_p / total) * 100.0, 2)
+            real_p = round(100.0 - ai_p, 2)
+            return {"ai_probability": ai_p, "real_probability": real_p}
+        except Exception:
             return None
 
     def analyze(self, image_bytes: bytes) -> Dict[str, Any]:
@@ -224,7 +326,18 @@ class AIImageDetectorService:
         try:
             with Image.open(BytesIO(image_bytes)) as img:
                 meta_scan = self._scan_metadata_and_c2pa(img, image_bytes)
+                detector_backend = "huggingface_vit"
+                detector_model = self.hf_model_name
                 hf_scores = self._run_hf_classifier(img)
+                if hf_scores is None and self.enable_hf and self.hf_token:
+                    hf_scores = self._run_hf_inference_api(image_bytes)
+                    if hf_scores is not None:
+                        detector_backend = "huggingface_inference_api"
+                if hf_scores is None and self.enable_hf and self.gemini_api_key:
+                    hf_scores = self._run_gemini_vision_classifier(img)
+                    if hf_scores is not None:
+                        detector_backend = "gemini_vision"
+                        detector_model = settings.GEMINI_MODEL
         except Exception as exc:
             return {
                 "label": "UNCERTAIN",
@@ -248,8 +361,8 @@ class AIImageDetectorService:
             model_name = "EXIF/PNG/C2PA AI Signature Inspector"
             if hf_scores:
                 ai_prob = round(max(92.0, (ai_prob * 0.6) + (hf_scores["ai_probability"] * 0.4)), 2)
-                mode = "huggingface_vit+metadata"
-                model_name = f"{self.hf_model_name} + Metadata/C2PA"
+                mode = f"{detector_backend}+metadata"
+                model_name = f"{detector_model} + Metadata/C2PA"
             real_prob = round(max(0.0, 100.0 - ai_prob), 2)
             return {
                 "label": "AI_GENERATED",
@@ -262,14 +375,14 @@ class AIImageDetectorService:
                 "note": "Explicit generative AI metadata or C2PA provenance marker was detected in the file.",
             }
 
-        # Case 2: Deep Learning HuggingFace ViT model active
+        # Case 2: Deep Learning / Vision AI classifier active
         if hf_scores:
             ai_prob = hf_scores["ai_probability"]
             real_prob = hf_scores["real_probability"]
-            if ai_prob >= 65.0:
+            if ai_prob >= 60.0:
                 label = "AI_GENERATED"
                 conf = ai_prob
-            elif real_prob >= 65.0:
+            elif real_prob >= 70.0:
                 label = "LIKELY_REAL"
                 conf = real_prob
             else:
@@ -281,10 +394,10 @@ class AIImageDetectorService:
                 "ai_probability": ai_prob,
                 "real_probability": real_prob,
                 "confidence": conf,
-                "detector_mode": "huggingface_vit",
-                "model_name": self.hf_model_name,
+                "detector_mode": detector_backend,
+                "model_name": detector_model,
                 "metadata_signals": all_signals,
-                "note": f"Analyzed with pretrained Vision Transformer model ({self.hf_model_name}).",
+                "note": f"Analyzed with deep-learning AI-image classifier ({detector_model}).",
             }
 
         # Case 3: Graceful fallback (no AI metadata marker, HF ViT disabled or not installed)
