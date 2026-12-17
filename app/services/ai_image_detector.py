@@ -313,11 +313,19 @@ class AIImageDetectorService:
         }
 
         candidates_models: List[str] = []
-        for m in (settings.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+        for m in (
+            settings.GEMINI_MODEL,
+            "gemini-3.1-flash-lite",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash",
+            "gemini-flash-latest",
+        ):
             if m and m not in candidates_models and m not in self._unavailable_gemini_models:
                 candidates_models.append(m)
         if not candidates_models:
-            candidates_models = [settings.GEMINI_MODEL or "gemini-2.5-flash"]
+            candidates_models = [settings.GEMINI_MODEL or "gemini-3.1-flash-lite"]
 
         for model_id in candidates_models:
             url = (

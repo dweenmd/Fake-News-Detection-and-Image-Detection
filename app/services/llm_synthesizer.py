@@ -45,10 +45,18 @@ class LLMSynthesizerService:
 
     def _candidate_models(self) -> List[str]:
         candidates: List[str] = []
-        for m in (self.model_name, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+        for m in (
+            self.model_name,
+            "gemini-3.1-flash-lite",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash",
+            "gemini-flash-latest",
+        ):
             if m and m not in candidates and m not in self._unavailable_models:
                 candidates.append(m)
-        return candidates or [self.model_name or "gemini-2.5-flash"]
+        return candidates or [self.model_name or "gemini-3.1-flash-lite"]
 
     @staticmethod
     def _parse_json_response(raw_text: str) -> Optional[Dict[str, Any]]:

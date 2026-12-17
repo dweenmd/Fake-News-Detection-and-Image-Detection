@@ -65,7 +65,7 @@ class Settings:
     SERPAPI_KEY: str = os.getenv("SERPAPI_KEY", "").strip()
     GOOGLE_VISION_API_KEY: str = os.getenv("GOOGLE_VISION_API_KEY", "").strip()
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
 
     # Deep Learning AI-Image Detector Settings
     ENABLE_HF_AI_IMAGE_DETECTOR: bool = os.getenv("ENABLE_HF_AI_IMAGE_DETECTOR", "false").lower() == "true"
