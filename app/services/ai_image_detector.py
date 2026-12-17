@@ -89,20 +89,20 @@ class AIImageDetectorService:
     @staticmethod
     def _sanitize_error(exc: Exception) -> str:
         if isinstance(exc, requests.HTTPError) and exc.response is not None:
-            status = exc.response.status_code
-            detail = ""
-            try:
-                body = exc.response.json()
-                msg = str((body.get("error") or {}).get("message") or body.get("error") or "").strip()
-                if msg:
-                    detail = f": {msg[:90]}"
-            except Exception:
-                pass
-            return f"HTTP {status}{detail}"
+            code = exc.response.status_code
+            if code == 402:
+                return "HTTP 402 (Quota)"
+            if code == 403:
+                return "HTTP 403 (Forbidden)"
+            if code == 429:
+                return "HTTP 429 (Rate limit)"
+            if code == 503:
+                return "HTTP 503 (Busy)"
+            return f"HTTP {code}"
         if isinstance(exc, requests.Timeout):
-            return "Request timed out"
+            return "Timed out"
         msg = re.sub(r"([?&](?:key|token)=)[^&\s]+", r"\1***", str(exc), flags=re.IGNORECASE)
-        return msg[:120] or type(exc).__name__
+        return msg[:60] or type(exc).__name__
 
     @property
     def is_hf_available(self) -> bool:
@@ -328,7 +328,10 @@ class AIImageDetectorService:
                 resp = requests.post(url, json=payload, timeout=timeout)
                 if resp.status_code == 404:
                     self._unavailable_gemini_models.add(model_id)
-                    self._gemini_error = f"Gemini Vision: HTTP 404 ({model_id})"
+                    self._gemini_error = f"Gemini: HTTP 404"
+                    continue
+                if resp.status_code in (429, 503):
+                    self._gemini_error = f"Gemini: HTTP {resp.status_code} (Busy)"
                     continue
                 if resp.status_code == 400 and "responseMimeType" in resp.text:
                     payload_plain = {
@@ -472,11 +475,10 @@ class AIImageDetectorService:
         errors = [e for e in (self._hf_error, self._gemini_error) if e]
         error_summary = "; ".join(errors) if errors else None
         fallback_note = (
-            "No explicit AI generator metadata found. Enable ENABLE_HF_AI_IMAGE_DETECTOR=true "
-            "(with transformers + torch) or set GEMINI_API_KEY for deep-learning AI-image classification."
+            "No AI generator metadata found; deep-learning detector is currently unavailable."
+            if errors
+            else "No AI generator metadata found (deep-learning detector offline)."
         )
-        if errors:
-            fallback_note = f"Deep-learning AI detector unavailable ({error_summary}); fell back to metadata inspection."
 
         return {
             "label": "UNCERTAIN",

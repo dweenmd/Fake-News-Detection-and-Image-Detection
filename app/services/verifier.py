@@ -537,18 +537,16 @@ class VerificationOrchestrator:
             if lang_code == "bn"
             else "ISOT Word TF-IDF + LogisticRegression"
         )
-        pipeline_parts = [model_name if model_loaded else "Heuristic Pattern (ML Model Offline)"]
-        pipeline_parts.append(f"Hybrid Retrieval ({len(matches_raw)} match{'es' if len(matches_raw) != 1 else ''})")
+        pipeline_parts = [model_name if model_loaded else "Heuristic Pattern (ML Offline)"]
+        pipeline_parts.append(f"Retrieval ({len(matches_raw)})")
         if fc_res["status"] == "ok":
-            pipeline_parts.append(f"Google Fact Check API ({len(fact_check_claims)} match)")
-        elif fc_res["status"] == "no_matches":
-            pipeline_parts.append("Google Fact Check API (0 matches)")
+            pipeline_parts.append(f"Fact-Check ({len(fact_check_claims)})")
         elif fc_res["status"] == "error":
-            pipeline_parts.append(f"Google Fact Check API (Failed: {fc_res.get('error')})")
+            pipeline_parts.append("Fact-Check (Error)")
         if llm_res["status"] == "ok":
             pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
         elif llm_res["status"] == "error":
-            pipeline_parts.append(f"Gemini (Failed: {llm_res.get('error')})")
+            pipeline_parts.append(f"Gemini ({llm_res.get('error')})")
         pipeline_desc = " + ".join(pipeline_parts)
 
         api_status = {
@@ -944,18 +942,16 @@ class VerificationOrchestrator:
         processing_time = round(time.perf_counter() - t_start, 3)
 
         ai_mode = str(ai_generation.get("detector_mode") or "unknown")
-        ai_part = f"AI Detector ({ai_mode})"
-        if ai_generation.get("error"):
-            ai_part = f"AI Detector (Fallback: {ai_generation['error']})"
-        rev_part = str(reverse_image.get("provider") or "dHash")
-        if reverse_image.get("error"):
-            rev_part += f" (Error: {reverse_image['error']})"
+        ai_part = f"AI ({ai_mode})" if not ai_generation.get("error") else "AI (Fallback)"
+        rev_part = "dHash" if not self.reverse_image_service.is_live_search_configured else (
+            "Reverse Search (Error)" if reverse_image.get("error") else "Reverse Search + dHash"
+        )
 
         img_pipeline_parts = [f"ELA (Q={features['quality']})", ai_part, rev_part]
         if llm_res.get("status") == "ok":
             img_pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
         elif llm_res.get("status") == "error":
-            img_pipeline_parts.append(f"Gemini (Failed: {llm_res.get('error')})")
+            img_pipeline_parts.append(f"Gemini ({llm_res.get('error')})")
 
         img_api_status = {
             "gemini": {

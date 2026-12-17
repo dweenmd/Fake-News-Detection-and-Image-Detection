@@ -8,20 +8,18 @@ from app.core.config import settings
 
 def _sanitize_gemini_error(exc: Exception) -> str:
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        status = exc.response.status_code
-        detail = ""
-        try:
-            body = exc.response.json()
-            msg = str((body.get("error") or {}).get("message") or "").strip()
-            if msg:
-                detail = f": {msg[:100]}"
-        except Exception:
-            pass
-        return f"HTTP {status}{detail}"
+        code = exc.response.status_code
+        if code == 429:
+            return "HTTP 429 (Quota)"
+        if code == 503:
+            return "HTTP 503 (Busy)"
+        if code == 403:
+            return "HTTP 403 (Forbidden)"
+        return f"HTTP {code}"
     if isinstance(exc, requests.Timeout):
-        return "Request timed out"
+        return "Timed out"
     msg = re.sub(r"([?&]key=)[^&\s]+", r"\1***", str(exc), flags=re.IGNORECASE)
-    return msg[:120] or type(exc).__name__
+    return msg[:60] or type(exc).__name__
 
 
 class LLMSynthesizerService:
@@ -159,6 +157,9 @@ class LLMSynthesizerService:
                 if resp.status_code == 404:
                     self._unavailable_models.add(model_id)
                     last_error = f"HTTP 404 ({model_id})"
+                    continue
+                if resp.status_code in (429, 503):
+                    last_error = f"HTTP {resp.status_code} (Busy)"
                     continue
                 if resp.status_code == 400 and "responseMimeType" in resp.text:
                     # Fallback if older model endpoint rejects responseMimeType

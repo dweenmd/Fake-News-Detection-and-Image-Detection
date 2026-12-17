@@ -1312,57 +1312,49 @@
       }
     }
 
-    // Expandable Technical Details
+    // Expandable Technical Details (compact essential fields only)
     if (dom.resTechnicalGrid) {
       const tech = report.technical || {};
       const apiStatus = tech.api_status || {};
       const formatGeminiStatus = () => {
         const g = apiStatus.gemini;
         if (!g) return "—";
-        if (g.status === "ok") {
-          const stanceStr = g.stance ? ` • Stance: ${g.stance}` : "";
-          return `Active (${g.model || "Gemini"})${stanceStr}`;
-        }
-        if (g.status === "error") return `Failed (${g.error || "API error"})`;
-        if (g.status === "not_configured") return "Not Configured (No GEMINI_API_KEY)";
+        if (g.status === "ok") return `Active (${g.model || "Gemini"})`;
+        if (g.status === "error") return g.error || "Failed";
+        if (g.status === "not_configured") return "Not Configured";
         return g.status || "—";
       };
       const formatFactCheckStatus = () => {
         const fc = apiStatus.google_fact_check;
         if (!fc) return "—";
-        if (fc.status === "ok") return `Matched (${fc.matches ?? 0} claim review(s))`;
-        if (fc.status === "no_matches") return "Active (0 ClaimReview matches)";
-        if (fc.status === "error") return `Failed (${fc.error || "API error"})`;
-        if (fc.status === "skipped") return "Skipped (No claim text provided)";
+        if (fc.status === "ok") return `${fc.matches ?? 0} match(es)`;
+        if (fc.status === "no_matches") return "Active (0 matches)";
+        if (fc.status === "error") return fc.error || "Failed";
+        if (fc.status === "skipped") return "Skipped";
         if (fc.status === "not_configured") return "Not Configured";
         return fc.status || "—";
       };
 
       const techFields = [
-        ["Verification ID", report.verification_id || "—"],
-        ["Model Name", tech.model_name || "—"],
-        ["Predicted Class", tech.predicted_class || "—"],
+        ["Model", tech.model_name || "—"],
         ["Confidence", tech.confidence !== null && tech.confidence !== undefined ? `${tech.confidence}%` : "N/A"],
-        ["Detected Language", tech.detected_language || report.language || "—"],
-        ["Processing Time", `${tech.processing_time ?? report.processing_time ?? 0} s`],
+        ["Time", `${tech.processing_time ?? report.processing_time ?? 0} s`],
         ["Pipeline", tech.pipeline || "—"],
-        ["Gemini AI Status", formatGeminiStatus()],
-        ["Fact-Check API Status", formatFactCheckStatus()],
-        ["Model Weights Loaded", tech.model_loaded ? "Yes" : "No (Fallback/Evidence Only)"],
-        ["Local Corpus Indexed", tech.corpus_indexed ? "Yes" : "No"],
+        ["Gemini AI", formatGeminiStatus()],
+        ["Fact-Check API", formatFactCheckStatus()],
       ];
       if (apiStatus.ai_image_detector) {
         const aiSt = apiStatus.ai_image_detector;
         techFields.push([
           "AI Image Engine",
-          aiSt.error ? `Fallback (${aiSt.error})` : `${aiSt.mode || "ok"} (${aiSt.model || "Inspector"})`,
+          aiSt.error ? aiSt.error : (aiSt.model || aiSt.mode || "Active"),
         ]);
       }
       if (apiStatus.reverse_image_search) {
         const revSt = apiStatus.reverse_image_search;
         techFields.push([
-          "Reverse Image Engine",
-          revSt.error ? `Error (${revSt.error})` : `${revSt.status || "ok"} (${revSt.provider || "dHash"})`,
+          "Reverse Image",
+          revSt.error ? revSt.error : (revSt.status === "not_configured" ? "Local dHash" : revSt.status || "Active"),
         ]);
       }
       dom.resTechnicalGrid.innerHTML = techFields
