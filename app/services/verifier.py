@@ -534,26 +534,26 @@ class VerificationOrchestrator:
                     and verdict in ("MISLEADING", "UNVERIFIED", "INCONCLUSIVE")
                 ):
                     verdict = "SUPPORTED"
-                    status_label = "Supported by Sources & Gemini Analysis"
-                    summary = "Retrieved live/archive sources corroborate this claim when evaluated alongside Gemini evidence reasoning."
+                    status_label = "Supported by Sources & AI Analysis"
+                    summary = "Retrieved live/archive sources corroborate this claim when evaluated alongside AI evidence reasoning."
                     if llm_conf is not None:
                         conf_pct = round(max(65.0, llm_conf), 1)
                         conf_norm = round(conf_pct / 100.0, 4)
                 elif stance == "CONTRADICTS" and not has_fc_support and sug_verdict in ("FALSE", "MISLEADING"):
                     if sug_verdict == "FALSE" and (llm_conf or 0.0) >= 75.0 and supporting == 0:
                         verdict = "FALSE"
-                        status_label = "Contradicted by Sources & Gemini Analysis"
+                        status_label = "Contradicted by Sources & AI Analysis"
                         summary = "Retrieved evidence directly contradicts this claim."
                     elif verdict in ("SUPPORTED", "UNVERIFIED", "INCONCLUSIVE"):
                         verdict = "MISLEADING"
-                        status_label = "Conflicting Evidence (Gemini Review)"
+                        status_label = "Conflicting Evidence (AI Review)"
                         summary = "Retrieved sources raise contradictions or missing context against this claim."
                     if llm_conf is not None:
                         conf_pct = round(max(60.0, llm_conf), 1)
                         conf_norm = round(conf_pct / 100.0, 4)
                 elif stance == "MIXED" and verdict == "SUPPORTED" and not has_fc_support:
                     verdict = "MISLEADING"
-                    status_label = "Mixed Evidence (Gemini Review)"
+                    status_label = "Mixed Evidence (AI Review)"
                     summary = "Retrieved evidence shows mixed or nuanced context requiring caution."
                 elif (
                     stance == "INSUFFICIENT"
@@ -582,13 +582,13 @@ class VerificationOrchestrator:
         pipeline_parts = [model_name if model_loaded else "Heuristic Pattern (ML Offline)"]
         pipeline_parts.append(f"Retrieval ({len(matches_raw)})")
         if fc_res["status"] == "ok":
-            pipeline_parts.append(f"Fact-Check ({len(fact_check_claims)})")
+            pipeline_parts.append(f"Fact Check API ({len(fact_check_claims)})")
         elif fc_res["status"] == "error":
-            pipeline_parts.append("Fact-Check (Error)")
+            pipeline_parts.append("Fact Check API (Unavailable)")
         if llm_res["status"] == "ok":
-            pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
+            pipeline_parts.append("AI API (Active)")
         elif llm_res["status"] == "error":
-            pipeline_parts.append(f"Gemini ({llm_res.get('error')})")
+            pipeline_parts.append("AI API (Unavailable)")
         pipeline_desc = " + ".join(pipeline_parts)
 
         api_status = {
@@ -984,16 +984,16 @@ class VerificationOrchestrator:
         processing_time = round(time.perf_counter() - t_start, 3)
 
         ai_mode = str(ai_generation.get("detector_mode") or "unknown")
-        ai_part = f"AI ({ai_mode})" if not ai_generation.get("error") else "AI (Fallback)"
-        rev_part = "dHash" if not self.reverse_image_service.is_live_search_configured else (
-            "Reverse Search (Error)" if reverse_image.get("error") else "Reverse Search + dHash"
+        ai_part = "AI Image API (Active)" if (not ai_generation.get("error") and ai_generation.get("ai_probability") is not None) else "AI Image API (Metadata)"
+        rev_part = "Local dHash" if not self.reverse_image_service.is_live_search_configured else (
+            "Reverse Search API (Unavailable)" if reverse_image.get("error") else "Reverse Search API + dHash"
         )
 
         img_pipeline_parts = [f"ELA (Q={features['quality']})", ai_part, rev_part]
         if llm_res.get("status") == "ok":
-            img_pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
+            img_pipeline_parts.append("AI API (Active)")
         elif llm_res.get("status") == "error":
-            img_pipeline_parts.append(f"Gemini ({llm_res.get('error')})")
+            img_pipeline_parts.append("AI API (Unavailable)")
 
         img_api_status = {
             "gemini": {
@@ -1087,7 +1087,7 @@ class VerificationOrchestrator:
             "key_insights": key_insights,
             "explanation": explanation_text,
             "technical": {
-                "model_name": f"{model_label} + {ai_generation.get('model_name') or 'AI Inspector'}",
+                "model_name": f"{model_label} + AI Image Classifier",
                 "predicted_class": predicted_class,
                 "confidence": conf_pct,
                 "detected_language": f"Image ({features['format']})",

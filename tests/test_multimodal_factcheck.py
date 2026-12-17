@@ -344,7 +344,7 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertEqual(data["result"]["verdict"], "SUPPORTED")
-        self.assertIn("Gemini (gemini-2.5-flash)", data["technical"]["pipeline"])
+        self.assertIn("AI API (Active)", data["technical"]["pipeline"])
         self.assertEqual(data["technical"]["api_status"]["gemini"]["status"], "ok")
         self.assertEqual(data["technical"]["api_status"]["gemini"]["stance"], "SUPPORTS")
         self.assertEqual(data["explanation"], mock_gemini["explanation"])

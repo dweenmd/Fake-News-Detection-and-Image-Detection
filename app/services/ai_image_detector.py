@@ -478,7 +478,7 @@ class AIImageDetectorService:
                 "model_name": detector_model,
                 "metadata_signals": all_signals,
                 "manipulation_suspected": bool(hf_scores.get("manipulation_suspected", False)),
-                "note": f"Analyzed with deep-learning AI-image classifier ({detector_model}).",
+                "note": "Analyzed with deep-learning AI-image classifier.",
                 "error": None,
             }
 

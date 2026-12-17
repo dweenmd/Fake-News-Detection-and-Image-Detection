@@ -464,32 +464,32 @@
           meta: `Mode: ${(models.image_forensics && models.image_forensics.active_mode) || "heuristic"}`,
         },
         {
-          title: "AI Image Detector",
-          status: models.ai_image_detector && models.ai_image_detector.hf_vit_enabled ? "Deep Learning Ready" : "Metadata Only",
+          title: "AI Image API",
+          status: models.ai_image_detector && models.ai_image_detector.hf_vit_enabled ? "Active" : "Metadata Only",
           ok: Boolean(models.ai_image_detector && models.ai_image_detector.hf_vit_enabled),
-          detail: (models.ai_image_detector && models.ai_image_detector.architecture) || "EXIF/C2PA + ViT",
-          meta: `HF Token: ${models.ai_image_detector && models.ai_image_detector.hf_token_configured ? "Set" : "Unset"} | Gemini Vision: ${models.ai_image_detector && models.ai_image_detector.gemini_vision_fallback ? "Ready" : "Off"}`,
+          detail: "Deep-learning AI vs Real image classification",
+          meta: "EXIF / C2PA + Vision Classifier",
         },
         {
-          title: "Gemini AI Reasoning",
-          status: retrieval.gemini_evidence_synthesis ? "Key Configured" : "Not Configured",
+          title: "AI Reasoning API",
+          status: retrieval.gemini_evidence_synthesis ? "Active" : "Not Configured",
           ok: Boolean(retrieval.gemini_evidence_synthesis),
-          detail: retrieval.gemini_model ? `Model: ${retrieval.gemini_model}` : "Evidence-grounded claim stance & summary",
-          meta: retrieval.gemini_evidence_synthesis ? "Runs on retrieved evidence" : "Set GEMINI_API_KEY in .env / Render",
+          detail: "Evidence-grounded claim reasoning & summary",
+          meta: retrieval.gemini_evidence_synthesis ? "Ready for text, URL & media" : "API key not set",
         },
         {
-          title: "Google Fact Check API",
-          status: retrieval.google_fact_check_api ? "Key Configured" : "Not Configured",
+          title: "Fact Check API",
+          status: retrieval.google_fact_check_api ? "Active" : "Not Configured",
           ok: Boolean(retrieval.google_fact_check_api),
-          detail: "ClaimReview archive (Rumor Scanner, Dismislab, AFP, Snopes)",
-          meta: retrieval.google_fact_check_api ? "Active on text, URL & captioned media" : "Set GOOGLE_FACTCHECK_API_KEY",
+          detail: "Verified ClaimReview fact-check lookup",
+          meta: retrieval.google_fact_check_api ? "Ready for text, URL & media" : "API key not set",
         },
         {
-          title: "Reverse Image Search",
-          status: retrieval.reverse_image_live_search ? "Live + dHash Active" : "Local dHash Only",
+          title: "Reverse Search API",
+          status: retrieval.reverse_image_live_search ? "Active" : "Local Only",
           ok: Boolean(retrieval.reverse_image_live_search),
-          detail: retrieval.reverse_image_live_search ? "Google Vision / SerpAPI Lens + Local dHash" : "Offline perceptual hash archive only",
-          meta: retrieval.reverse_image_live_search ? "Detects old/recycled web photos" : "Set GOOGLE_VISION_API_KEY or SERPAPI_KEY",
+          detail: retrieval.reverse_image_live_search ? "Web visual match + Local dHash" : "Offline perceptual hash archive only",
+          meta: "Detects old/recycled photos",
         },
         {
           title: "Local Corpus Index",
@@ -1115,7 +1115,10 @@
           }
         }
         if (dom.resAiGenMode) {
-          dom.resAiGenMode.textContent = aiGen && aiGen.model_name ? `Detector: ${aiGen.model_name}` : "";
+          const isDeep = aiGen && aiGen.ai_probability !== null && aiGen.ai_probability !== undefined;
+          dom.resAiGenMode.textContent = aiGen
+            ? (isDeep ? "Detector: AI Vision API" : "Detector: Metadata Inspector")
+            : "";
         }
         if (dom.resAiGenNote) {
           dom.resAiGenNote.textContent = (aiGen && aiGen.note) || "Metadata and C2PA signature scan completed.";
@@ -1312,24 +1315,24 @@
       }
     }
 
-    // Expandable Technical Details (compact essential fields only)
+    // Expandable Technical Details (concise, generic API status)
     if (dom.resTechnicalGrid) {
       const tech = report.technical || {};
       const apiStatus = tech.api_status || {};
-      const formatGeminiStatus = () => {
+      const formatAiApiStatus = () => {
         const g = apiStatus.gemini;
         if (!g) return "—";
-        if (g.status === "ok") return `Active (${g.model || "Gemini"})`;
-        if (g.status === "error") return g.error || "Failed";
+        if (g.status === "ok") return "Active";
+        if (g.status === "error") return "Unavailable";
         if (g.status === "not_configured") return "Not Configured";
         return g.status || "—";
       };
       const formatFactCheckStatus = () => {
         const fc = apiStatus.google_fact_check;
         if (!fc) return "—";
-        if (fc.status === "ok") return `${fc.matches ?? 0} match(es)`;
+        if (fc.status === "ok") return `Active (${fc.matches ?? 0} match)`;
         if (fc.status === "no_matches") return "Active (0 matches)";
-        if (fc.status === "error") return fc.error || "Failed";
+        if (fc.status === "error") return "Unavailable";
         if (fc.status === "skipped") return "Skipped";
         if (fc.status === "not_configured") return "Not Configured";
         return fc.status || "—";
@@ -1340,21 +1343,21 @@
         ["Confidence", tech.confidence !== null && tech.confidence !== undefined ? `${tech.confidence}%` : "N/A"],
         ["Time", `${tech.processing_time ?? report.processing_time ?? 0} s`],
         ["Pipeline", tech.pipeline || "—"],
-        ["Gemini AI", formatGeminiStatus()],
-        ["Fact-Check API", formatFactCheckStatus()],
+        ["AI API", formatAiApiStatus()],
+        ["Fact Check API", formatFactCheckStatus()],
       ];
       if (apiStatus.ai_image_detector) {
         const aiSt = apiStatus.ai_image_detector;
         techFields.push([
-          "AI Image Engine",
-          aiSt.error ? aiSt.error : (aiSt.model || aiSt.mode || "Active"),
+          "AI Image API",
+          aiSt.error ? "Unavailable" : (aiSt.status === "ok" ? "Active" : "Metadata Only"),
         ]);
       }
       if (apiStatus.reverse_image_search) {
         const revSt = apiStatus.reverse_image_search;
         techFields.push([
-          "Reverse Image",
-          revSt.error ? revSt.error : (revSt.status === "not_configured" ? "Local dHash" : revSt.status || "Active"),
+          "Reverse Search API",
+          revSt.error ? "Unavailable" : (revSt.status === "not_configured" ? "Local Only" : "Active"),
         ]);
       }
       dom.resTechnicalGrid.innerHTML = techFields
