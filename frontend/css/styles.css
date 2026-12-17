@@ -229,7 +229,7 @@ body {
 }
 
 .vector-bg-layer.active {
-  opacity: 0.38;
+  opacity: 0.70;
   visibility: visible;
   transition: opacity 1.4s ease, visibility 0s linear 0s;
 }
@@ -327,11 +327,13 @@ body {
 
 .vf-wave-back {
   fill: var(--wave-back);
+  stroke: none;
   transition: fill 0.25s ease;
 }
 
 .vf-wave-front {
   fill: var(--wave-front);
+  stroke: none;
   transition: fill 0.25s ease;
 }
 
@@ -422,26 +424,8 @@ body {
   border-color: #354E80;
 }
 
-.vf-hero-shield-html {
-  overflow-x: hidden;
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
-  fill: #E9EEF8;
-  stroke: #D6E0F2;
-}
 .vf-hero-shield-check {
   stroke: #FFFFFF;
-}
-[data-theme="dark"] .vf-hero-shield-html {
-  overflow-x: hidden;
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
-  fill: #1F2937;
-  stroke: #374151;
 }
 [data-theme="dark"] .vf-hero-shield-check {
   stroke: rgba(147, 197, 253, 0.65);
