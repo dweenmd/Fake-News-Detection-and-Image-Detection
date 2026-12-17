@@ -534,6 +534,7 @@ class VerificationOrchestrator:
                     and verdict in ("MISLEADING", "UNVERIFIED", "INCONCLUSIVE")
                 ):
                     verdict = "SUPPORTED"
+                    predicted_class = "real"
                     status_label = "Supported by Sources & AI Analysis"
                     summary = "Retrieved live/archive sources corroborate this claim when evaluated alongside AI evidence reasoning."
                     if llm_conf is not None:
@@ -542,6 +543,7 @@ class VerificationOrchestrator:
                 elif stance == "CONTRADICTS" and not has_fc_support and sug_verdict in ("FALSE", "MISLEADING"):
                     if sug_verdict == "FALSE" and (llm_conf or 0.0) >= 75.0 and supporting == 0:
                         verdict = "FALSE"
+                        predicted_class = "fake"
                         status_label = "Contradicted by Sources & AI Analysis"
                         summary = "Retrieved evidence directly contradicts this claim."
                     elif verdict in ("SUPPORTED", "UNVERIFIED", "INCONCLUSIVE"):
@@ -563,6 +565,7 @@ class VerificationOrchestrator:
                     and verdict in ("SUPPORTED", "FALSE")
                 ):
                     verdict = "UNVERIFIED"
+                    predicted_class = "unverified"
                     status_label = "Insufficient Evidence to Verify"
                     summary = "No decisive corroborating or debunking evidence was retrieved for this claim."
 

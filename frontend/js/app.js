@@ -921,23 +921,40 @@
     }
     if (dom.resConfidenceNote) {
       const technical = report.technical || {};
+      const pClass = String(r.predicted_class || "").toLowerCase();
+      let noteText = "";
+      let badgeCls = "status-unverified";
+
       if (!hasConf) {
-        dom.resConfidenceNote.textContent = vType === "image"
+        noteText = vType === "image"
           ? "AI detector offline (ELA clean only)"
           : "Evidence / retrieval only";
       } else if (vType === "image") {
-        if (r.predicted_class === "ai_generated") {
-          dom.resConfidenceNote.textContent = "AI-image classifier probability";
-        } else if (r.predicted_class === "likely_real_photo") {
-          dom.resConfidenceNote.textContent = "AI-image real-photo probability";
+        if (pClass === "ai_generated") {
+          noteText = "Class: AI-Generated";
+          badgeCls = "status-false";
+        } else if (pClass === "likely_real_photo") {
+          noteText = "Class: Real Photo";
+          badgeCls = "status-supported";
+        } else if (pClass === "possible_edited_media" || pClass === "recycled_out_of_context") {
+          noteText = pClass === "recycled_out_of_context" ? "Class: Recycled" : "Class: Edited";
+          badgeCls = "status-misleading";
         } else {
-          dom.resConfidenceNote.textContent = technical.model_loaded
-            ? "Forensic classifier score (non-conclusive)"
-            : "Heuristic baseline score (non-conclusive)";
+          noteText = technical.model_loaded ? "Class: Forensic Check" : "Class: Baseline";
         }
       } else {
-        dom.resConfidenceNote.textContent = `Class: ${r.predicted_class || "Evaluated"}`;
+        const displayClass = pClass ? pClass.toUpperCase() : "EVALUATED";
+        noteText = `Class: ${displayClass}`;
+        if (pClass === "real") {
+          badgeCls = "status-supported";
+        } else if (pClass === "fake") {
+          badgeCls = "status-false";
+        } else if (r.verdict === "MISLEADING") {
+          badgeCls = "status-misleading";
+        }
       }
+      dom.resConfidenceNote.className = `inline-block mt-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold ${badgeCls}`;
+      dom.resConfidenceNote.textContent = noteText;
     }
 
     // Submitted Content + Language
