@@ -30,6 +30,16 @@ DEBUNK_MARKERS = (
     "fake", "hoax", "false", "debunk", "fact check", "fact-check", "misleading", "rumor",
     "গুজব", "মিথ্যা", "ভুয়া", "ভুয়া", "ফ্যাক্টচেক", "ফ্যাক্ট চেক", "অপপ্রচার"
 )
+SATIRE_FAKE_DOMAINS = (
+    "theonion.com",
+    "babylonbee.com",
+    "clickhole.com",
+    "worldnewsdailyreport.com",
+    "empirenews.net",
+    "waterfordwhispersnews.com",
+    "duffelblog.com",
+    "earki.co",
+)
 
 
 def _utc_now_iso() -> str:
@@ -422,6 +432,23 @@ class VerificationOrchestrator:
 
         fact_check_claims = fc_res.get("claims") or []
         fc_matches = self.fact_check_service.to_evidence_matches(fact_check_claims)
+
+        submitted_domain = str((url_details or {}).get("domain") or "").lower().strip()
+        if submitted_domain:
+            filtered_matches = []
+            for m in matches_raw:
+                m_url = m.get("url") or ""
+                try:
+                    m_dom = urlparse(m_url).netloc.lower()
+                    if m_dom.startswith("www."):
+                        m_dom = m_dom[4:]
+                except Exception:
+                    m_dom = ""
+                if m_dom and (m_dom == submitted_domain or m_dom.endswith("." + submitted_domain)):
+                    continue
+                filtered_matches.append(m)
+            matches_raw = filtered_matches
+
         combined_raw_matches = fc_matches + matches_raw
 
         analyzed_sources, supporting, contradicting, unverified_cnt = self._build_sources_and_overview(
@@ -460,7 +487,22 @@ class VerificationOrchestrator:
         )
 
         # Apply Gemini evidence-grounded stance refinement with strict safety guards
-        if llm_res.get("status") == "ok":
+        is_satire_domain = bool(
+            submitted_domain
+            and any(submitted_domain == sd or submitted_domain.endswith("." + sd) for sd in SATIRE_FAKE_DOMAINS)
+        )
+        if is_satire_domain:
+            verdict = "FALSE"
+            predicted_class = "fake"
+            conf_pct = 95.0
+            conf_norm = 0.95
+            status_label = "Satire / Fabricated News Portal"
+            summary = f"This article originates from '{submitted_domain}', a known satire/parody publication rather than factual journalism."
+            if llm_res.get("status") == "ok" and llm_res.get("explanation"):
+                explanation_text = llm_res["explanation"]
+            else:
+                explanation_text = summary
+        elif llm_res.get("status") == "ok":
             if llm_res.get("explanation"):
                 explanation_text = llm_res["explanation"]
 
