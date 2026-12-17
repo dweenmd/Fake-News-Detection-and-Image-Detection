@@ -4,6 +4,7 @@ from typing import Optional
 import re
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.schemas.news import (
@@ -112,7 +113,8 @@ async def verify_image(
         if host and not any(local in host.lower() for local in ("localhost", "127.0.0.1", "testserver")):
             public_base_url = f"{proto}://{host}"
     try:
-        return orchestrator.verify_image(
+        return await run_in_threadpool(
+            orchestrator.verify_image,
             image_bytes=image_bytes,
             filename=file.filename,
             content_type=file.content_type,
@@ -146,7 +148,8 @@ async def verify_video(
         raise HTTPException(status_code=413, detail=f"Video exceeds the {limit_mb} MB limit.")
 
     try:
-        return orchestrator.verify_video(
+        return await run_in_threadpool(
+            orchestrator.verify_video,
             video_bytes=video_bytes,
             filename=file.filename,
             content_type=file.content_type,

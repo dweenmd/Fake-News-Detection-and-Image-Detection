@@ -84,7 +84,7 @@ class LLMSynthesizerService:
         reverse_image: Optional[Dict[str, Any]] = None,
         ml_prediction: Optional[str] = None,
         ml_confidence: Optional[float] = None,
-        timeout: int = 8,
+        timeout: int = 12,
     ) -> Dict[str, Any]:
         if not self.api_key:
             return {
@@ -225,9 +225,12 @@ class LLMSynthesizerService:
                     "confidence_percent": None,
                     "explanation": raw_text,
                 }
+            except requests.Timeout as exc:
+                last_error = _sanitize_gemini_error(exc)
+                continue
             except Exception as exc:
                 last_error = _sanitize_gemini_error(exc)
-                # Do not burn latency retrying other models on auth, quota, or timeout failures
+                # Do not burn latency retrying other models on auth or hard client errors
                 break
 
         if last_error:

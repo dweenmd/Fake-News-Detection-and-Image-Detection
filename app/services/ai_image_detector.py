@@ -376,8 +376,11 @@ class AIImageDetectorService:
                     "manipulation_suspected": bool(parsed.get("manipulation_suspected", False)),
                     "model_used": model_id,
                 }
+            except requests.Timeout as exc:
+                self._gemini_error = f"Gemini: {self._sanitize_error(exc)}"
+                continue
             except Exception as exc:
-                self._gemini_error = f"Gemini Vision: {self._sanitize_error(exc)}"
+                self._gemini_error = f"Gemini: {self._sanitize_error(exc)}"
                 break
         return None
 
