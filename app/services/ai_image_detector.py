@@ -76,14 +76,40 @@ class AIImageDetectorService:
         self.hf_model_name = hf_model_name or settings.HF_AI_IMAGE_MODEL
         self.hf_token = settings.HF_TOKEN if hf_token is None else hf_token
         self.gemini_api_key = settings.GEMINI_API_KEY if gemini_api_key is None else gemini_api_key
+        # Keep Gemini Vision fallback active in production even when HF ViT is off,
+        # while allowing tests passing enable_hf=False explicitly to stay deterministic/offline.
+        self.enable_gemini = (enable_hf is not False) if gemini_api_key is None else bool(gemini_api_key)
         self._hf_clf = None
         self._hf_load_attempted = False
         self._hf_error: Optional[str] = None
+        self._gemini_error: Optional[str] = None
+        self._unavailable_gemini_models: set = set()
         self._lock = threading.Lock()
+
+    @staticmethod
+    def _sanitize_error(exc: Exception) -> str:
+        if isinstance(exc, requests.HTTPError) and exc.response is not None:
+            status = exc.response.status_code
+            detail = ""
+            try:
+                body = exc.response.json()
+                msg = str((body.get("error") or {}).get("message") or body.get("error") or "").strip()
+                if msg:
+                    detail = f": {msg[:90]}"
+            except Exception:
+                pass
+            return f"HTTP {status}{detail}"
+        if isinstance(exc, requests.Timeout):
+            return "Request timed out"
+        msg = re.sub(r"([?&](?:key|token)=)[^&\s]+", r"\1***", str(exc), flags=re.IGNORECASE)
+        return msg[:120] or type(exc).__name__
 
     @property
     def is_hf_available(self) -> bool:
-        return bool(self.enable_hf and (TRANSFORMERS_AVAILABLE or self.hf_token))
+        return bool(
+            (self.enable_hf and (TRANSFORMERS_AVAILABLE or self.hf_token))
+            or (self.enable_gemini and self.gemini_api_key)
+        )
 
     def _ensure_hf_pipeline(self):
         if not self.enable_hf:
@@ -231,7 +257,7 @@ class AIImageDetectorService:
             self._hf_error = str(exc)
             return None
 
-    def _run_hf_inference_api(self, image_bytes: bytes, timeout: int = 12) -> Optional[Dict[str, float]]:
+    def _run_hf_inference_api(self, image_bytes: bytes, timeout: int = 8) -> Optional[Dict[str, Any]]:
         if not self.enable_hf or not self.hf_token:
             return None
         url = f"https://router.huggingface.co/hf-inference/models/{self.hf_model_name}"
@@ -245,11 +271,11 @@ class AIImageDetectorService:
             parsed = self._parse_classification_scores(resp.json())
             return parsed
         except Exception as exc:
-            self._hf_error = str(exc)
+            self._hf_error = f"HF Router: {self._sanitize_error(exc)}"
             return None
 
-    def _run_gemini_vision_classifier(self, img: "Image.Image", timeout: int = 14) -> Optional[Dict[str, float]]:
-        if not self.gemini_api_key:
+    def _run_gemini_vision_classifier(self, img: "Image.Image", timeout: int = 9) -> Optional[Dict[str, Any]]:
+        if not self.enable_gemini or not self.gemini_api_key:
             return None
         try:
             buf = BytesIO()
@@ -259,18 +285,16 @@ class AIImageDetectorService:
                 rgb.thumbnail((1024, 1024))
             rgb.save(buf, format="JPEG", quality=88)
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-        except Exception:
+        except Exception as exc:
+            self._gemini_error = f"Image encode failed: {type(exc).__name__}"
             return None
 
         prompt = (
             "Analyze this image strictly for signs of AI generation vs authentic camera photography "
             "(lighting physics, skin/hair/fabric micro-texture, anatomy/hands/eyes, background coherence, "
-            "rendered text artifacts, synthetic smoothness). Return ONLY JSON with numeric keys: "
-            '{"ai_probability": 0-100, "real_probability": 0-100}.'
-        )
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={self.gemini_api_key}"
+            "rendered text artifacts, synthetic smoothness) AND whether a real photo shows obvious digital editing/splicing. "
+            "Return ONLY valid JSON with keys: "
+            '{"ai_probability": 0-100, "real_probability": 0-100, "manipulation_suspected": false}.'
         )
         payload = {
             "contents": [
@@ -281,31 +305,70 @@ class AIImageDetectorService:
                     ]
                 }
             ],
-            "generationConfig": {"temperature": 0.1, "maxOutputTokens": 120},
+            "generationConfig": {
+                "temperature": 0.1,
+                "maxOutputTokens": 150,
+                "responseMimeType": "application/json",
+            },
         }
-        try:
-            resp = requests.post(url, json=payload, timeout=timeout)
-            resp.raise_for_status()
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                return None
-            parts = (candidates[0].get("content") or {}).get("parts") or []
-            raw_text = " ".join(str(p.get("text", "")) for p in parts).strip()
-            m = re.search(r"\{[\s\S]*?\}", raw_text)
-            if not m:
-                return None
-            parsed = json.loads(m.group(0))
-            ai_p = max(0.0, min(100.0, float(parsed.get("ai_probability", 0.0))))
-            real_p = max(0.0, min(100.0, float(parsed.get("real_probability", 100.0 - ai_p))))
-            total = ai_p + real_p
-            if total <= 0:
-                return None
-            ai_p = round((ai_p / total) * 100.0, 2)
-            real_p = round(100.0 - ai_p, 2)
-            return {"ai_probability": ai_p, "real_probability": real_p}
-        except Exception:
-            return None
+
+        candidates_models: List[str] = []
+        for m in (settings.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+            if m and m not in candidates_models and m not in self._unavailable_gemini_models:
+                candidates_models.append(m)
+        if not candidates_models:
+            candidates_models = [settings.GEMINI_MODEL or "gemini-2.5-flash"]
+
+        for model_id in candidates_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_id}:generateContent?key={self.gemini_api_key}"
+            )
+            try:
+                resp = requests.post(url, json=payload, timeout=timeout)
+                if resp.status_code == 404:
+                    self._unavailable_gemini_models.add(model_id)
+                    self._gemini_error = f"Gemini Vision: HTTP 404 ({model_id})"
+                    continue
+                if resp.status_code == 400 and "responseMimeType" in resp.text:
+                    payload_plain = {
+                        "contents": payload["contents"],
+                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 150},
+                    }
+                    resp = requests.post(url, json=payload_plain, timeout=timeout)
+                resp.raise_for_status()
+                data = resp.json()
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    self._gemini_error = "Gemini Vision: empty candidates"
+                    break
+                parts = (candidates[0].get("content") or {}).get("parts") or []
+                raw_text = " ".join(str(p.get("text", "")) for p in parts).strip()
+                cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE)
+                m = re.search(r"\{[\s\S]*?\}", cleaned)
+                if not m:
+                    self._gemini_error = "Gemini Vision: invalid JSON output"
+                    break
+                parsed = json.loads(m.group(0))
+                ai_p = max(0.0, min(100.0, float(parsed.get("ai_probability", 0.0))))
+                real_p = max(0.0, min(100.0, float(parsed.get("real_probability", 100.0 - ai_p))))
+                total = ai_p + real_p
+                if total <= 0:
+                    self._gemini_error = "Gemini Vision: zero score output"
+                    break
+                ai_p = round((ai_p / total) * 100.0, 2)
+                real_p = round(100.0 - ai_p, 2)
+                self._gemini_error = None
+                return {
+                    "ai_probability": ai_p,
+                    "real_probability": real_p,
+                    "manipulation_suspected": bool(parsed.get("manipulation_suspected", False)),
+                    "model_used": model_id,
+                }
+            except Exception as exc:
+                self._gemini_error = f"Gemini Vision: {self._sanitize_error(exc)}"
+                break
+        return None
 
     def analyze(self, image_bytes: bytes) -> Dict[str, Any]:
         """
@@ -323,6 +386,8 @@ class AIImageDetectorService:
                 "note": "Pillow is required for AI image inspection.",
             }
 
+        self._hf_error = None
+        self._gemini_error = None
         try:
             with Image.open(BytesIO(image_bytes)) as img:
                 meta_scan = self._scan_metadata_and_c2pa(img, image_bytes)
@@ -333,11 +398,11 @@ class AIImageDetectorService:
                     hf_scores = self._run_hf_inference_api(image_bytes)
                     if hf_scores is not None:
                         detector_backend = "huggingface_inference_api"
-                if hf_scores is None and self.enable_hf and self.gemini_api_key:
+                if hf_scores is None and self.enable_gemini and self.gemini_api_key:
                     hf_scores = self._run_gemini_vision_classifier(img)
                     if hf_scores is not None:
                         detector_backend = "gemini_vision"
-                        detector_model = settings.GEMINI_MODEL
+                        detector_model = str(hf_scores.get("model_used") or settings.GEMINI_MODEL)
         except Exception as exc:
             return {
                 "label": "UNCERTAIN",
@@ -348,6 +413,7 @@ class AIImageDetectorService:
                 "model_name": None,
                 "metadata_signals": [],
                 "note": f"Could not inspect image for AI generation: {exc}",
+                "error": str(exc),
             }
 
         ai_signals: List[str] = meta_scan["ai_signals"]
@@ -397,16 +463,20 @@ class AIImageDetectorService:
                 "detector_mode": detector_backend,
                 "model_name": detector_model,
                 "metadata_signals": all_signals,
+                "manipulation_suspected": bool(hf_scores.get("manipulation_suspected", False)),
                 "note": f"Analyzed with deep-learning AI-image classifier ({detector_model}).",
+                "error": None,
             }
 
-        # Case 3: Graceful fallback (no AI metadata marker, HF ViT disabled or not installed)
+        # Case 3: Graceful fallback (no AI metadata marker, HF ViT / Gemini Vision unavailable or errored)
+        errors = [e for e in (self._hf_error, self._gemini_error) if e]
+        error_summary = "; ".join(errors) if errors else None
         fallback_note = (
             "No explicit AI generator metadata found. Enable ENABLE_HF_AI_IMAGE_DETECTOR=true "
-            "(with transformers + torch) for deep-learning AI-image classification."
+            "(with transformers + torch) or set GEMINI_API_KEY for deep-learning AI-image classification."
         )
-        if self.enable_hf and self._hf_error:
-            fallback_note = f"Deep-learning AI detector unavailable ({self._hf_error}); fell back to metadata inspection."
+        if errors:
+            fallback_note = f"Deep-learning AI detector unavailable ({error_summary}); fell back to metadata inspection."
 
         return {
             "label": "UNCERTAIN",
@@ -417,4 +487,5 @@ class AIImageDetectorService:
             "model_name": "EXIF/PNG/C2PA Inspector (ViT Offline)",
             "metadata_signals": all_signals or ["No AI generator signature or camera EXIF found (social platforms often strip metadata)."],
             "note": fallback_note,
+            "error": error_summary,
         }

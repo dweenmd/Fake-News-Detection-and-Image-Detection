@@ -1,14 +1,35 @@
+import json
+import re
 from typing import Any, Dict, List, Optional
 import requests
 
 from app.core.config import settings
 
 
+def _sanitize_gemini_error(exc: Exception) -> str:
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        status = exc.response.status_code
+        detail = ""
+        try:
+            body = exc.response.json()
+            msg = str((body.get("error") or {}).get("message") or "").strip()
+            if msg:
+                detail = f": {msg[:100]}"
+        except Exception:
+            pass
+        return f"HTTP {status}{detail}"
+    if isinstance(exc, requests.Timeout):
+        return "Request timed out"
+    msg = re.sub(r"([?&]key=)[^&\s]+", r"\1***", str(exc), flags=re.IGNORECASE)
+    return msg[:120] or type(exc).__name__
+
+
 class LLMSynthesizerService:
     """
-    Optional Gemini-powered evidence synthesizer that generates concise, strictly grounded
-    fact-check explanations in Bangla or English from all collected verification signals.
-    Returns None gracefully when GEMINI_API_KEY is not configured.
+    Optional Gemini-powered evidence analyst and synthesizer.
+    1. Evaluates retrieved evidence vs. submitted claim (evidence stance + suggested verdict).
+    2. Generates concise, strictly grounded explanations in Bangla or English.
+    3. Tracks explicit runtime status ('ok', 'error', 'not_configured') without leaking keys.
     """
 
     def __init__(
@@ -18,12 +39,34 @@ class LLMSynthesizerService:
     ):
         self.api_key = settings.GEMINI_API_KEY if api_key is None else api_key
         self.model_name = model_name or settings.GEMINI_MODEL
+        self._unavailable_models: set = set()
 
     @property
     def is_configured(self) -> bool:
         return bool(self.api_key)
 
-    def synthesize_explanation(
+    def _candidate_models(self) -> List[str]:
+        candidates: List[str] = []
+        for m in (self.model_name, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+            if m and m not in candidates and m not in self._unavailable_models:
+                candidates.append(m)
+        return candidates or [self.model_name or "gemini-2.5-flash"]
+
+    @staticmethod
+    def _parse_json_response(raw_text: str) -> Optional[Dict[str, Any]]:
+        if not raw_text:
+            return None
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
+        match = re.search(r"\{[\s\S]*\}", cleaned)
+        if not match:
+            return None
+        try:
+            data = json.loads(match.group(0))
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    def analyze_and_synthesize(
         self,
         verification_type: str,
         language_code: str,
@@ -33,10 +76,20 @@ class LLMSynthesizerService:
         sources: Optional[List[Dict[str, Any]]] = None,
         ai_generation: Optional[Dict[str, Any]] = None,
         reverse_image: Optional[Dict[str, Any]] = None,
-        timeout: int = 12,
-    ) -> Optional[str]:
+        ml_prediction: Optional[str] = None,
+        ml_confidence: Optional[float] = None,
+        timeout: int = 8,
+    ) -> Dict[str, Any]:
         if not self.api_key:
-            return None
+            return {
+                "status": "not_configured",
+                "model_used": None,
+                "error": None,
+                "evidence_stance": None,
+                "suggested_verdict": None,
+                "confidence_percent": None,
+                "explanation": None,
+            }
 
         target_lang = "Bangla (বাংলা)" if language_code == "bn" else "English"
         fc_lines = [
@@ -62,13 +115,25 @@ class LLMSynthesizerService:
                 f"warning={reverse_image.get('context_mismatch_warning')}"
             )
 
+        ml_line = (
+            f"Local Stylometric ML Lean: {ml_prediction} ({ml_confidence}%)"
+            if ml_prediction
+            else "Local Stylometric ML Lean: N/A"
+        )
+
         prompt = (
             f"You are VeriFact AI, a strict, neutral fact-checking analyst.\n"
-            f"Write a concise 2-3 sentence verification explanation in {target_lang} grounded ONLY in the evidence below. "
-            f"Never invent dates, URLs, or facts not listed.\n\n"
+            f"Evaluate ONLY the evidence listed below against the submitted claim/media. "
+            f"Never invent dates, URLs, or external facts not listed.\n\n"
+            f"Return ONLY valid JSON with keys:\n"
+            f'{{"evidence_stance": "SUPPORTS|CONTRADICTS|MIXED|INSUFFICIENT", '
+            f'"suggested_verdict": "SUPPORTED|FALSE|MISLEADING|UNVERIFIED", '
+            f'"confidence_percent": <number 0-100>, '
+            f'"explanation": "<2-3 concise sentences in {target_lang} grounded ONLY in the evidence below>"}}\n\n'
             f"Type: {verification_type}\n"
-            f"System Verdict: {verdict}\n"
-            f"Input Summary: {submitted_summary[:300]}\n"
+            f"Preliminary System Verdict: {verdict}\n"
+            f"{ml_line}\n"
+            f"Input Summary: {submitted_summary[:400]}\n"
             f"Fact-Check Matches:\n{chr(10).join(fc_lines) if fc_lines else '- None'}\n"
             f"Web/Archive Sources:\n{chr(10).join(src_lines) if src_lines else '- None'}\n"
             f"Media Forensics:\n{chr(10).join(media_lines) if media_lines else '- N/A'}\n"
@@ -76,16 +141,15 @@ class LLMSynthesizerService:
 
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 260},
+            "generationConfig": {
+                "temperature": 0.15,
+                "maxOutputTokens": 340,
+                "responseMimeType": "application/json",
+            },
         }
 
-        candidate_models: List[str] = []
-        for m in (self.model_name, "gemini-flash-latest", "gemini-2.0-flash", "gemini-2.5-flash"):
-            if m and m not in candidate_models:
-                candidate_models.append(m)
-
-        last_exc: Optional[Exception] = None
-        for model_id in candidate_models:
+        last_error: Optional[str] = None
+        for model_id in self._candidate_models():
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{model_id}:generateContent?key={self.api_key}"
@@ -93,20 +157,103 @@ class LLMSynthesizerService:
             try:
                 resp = requests.post(url, json=payload, timeout=timeout)
                 if resp.status_code == 404:
+                    self._unavailable_models.add(model_id)
+                    last_error = f"HTTP 404 ({model_id})"
                     continue
+                if resp.status_code == 400 and "responseMimeType" in resp.text:
+                    # Fallback if older model endpoint rejects responseMimeType
+                    payload_plain = {
+                        "contents": payload["contents"],
+                        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 340},
+                    }
+                    resp = requests.post(url, json=payload_plain, timeout=timeout)
                 resp.raise_for_status()
                 data = resp.json()
                 candidates = data.get("candidates") or []
                 if not candidates:
-                    return None
-                parts = (candidates[0].get("content") or {}).get("parts") or []
-                text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
-                if text:
-                    self.model_name = model_id
-                    return text
-            except Exception as exc:
-                last_exc = exc
+                    block_reason = str((data.get("promptFeedback") or {}).get("blockReason") or "empty candidates")
+                    last_error = f"Blocked/empty response ({block_reason})"
+                    break
 
-        if last_exc is not None:
-            print(f"[LLMSynthesizerService] Gemini synthesis notice: {last_exc}")
-        return None
+                parts = (candidates[0].get("content") or {}).get("parts") or []
+                raw_text = " ".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+                if not raw_text:
+                    last_error = "Empty model output"
+                    break
+
+                self.model_name = model_id
+                parsed = self._parse_json_response(raw_text)
+                if parsed:
+                    stance = str(parsed.get("evidence_stance") or "").upper().strip()
+                    if stance not in {"SUPPORTS", "CONTRADICTS", "MIXED", "INSUFFICIENT"}:
+                        stance = None
+                    sug_verdict = str(parsed.get("suggested_verdict") or "").upper().strip()
+                    if sug_verdict not in {"SUPPORTED", "FALSE", "MISLEADING", "UNVERIFIED"}:
+                        sug_verdict = None
+                    conf_val = None
+                    try:
+                        if parsed.get("confidence_percent") is not None:
+                            conf_val = round(max(0.0, min(100.0, float(parsed["confidence_percent"]))), 1)
+                    except (TypeError, ValueError):
+                        conf_val = None
+                    expl = str(parsed.get("explanation") or "").strip() or None
+                    return {
+                        "status": "ok",
+                        "model_used": model_id,
+                        "error": None,
+                        "evidence_stance": stance,
+                        "suggested_verdict": sug_verdict,
+                        "confidence_percent": conf_val,
+                        "explanation": expl,
+                    }
+
+                return {
+                    "status": "ok",
+                    "model_used": model_id,
+                    "error": None,
+                    "evidence_stance": None,
+                    "suggested_verdict": None,
+                    "confidence_percent": None,
+                    "explanation": raw_text,
+                }
+            except Exception as exc:
+                last_error = _sanitize_gemini_error(exc)
+                # Do not burn latency retrying other models on auth, quota, or timeout failures
+                break
+
+        if last_error:
+            print(f"[LLMSynthesizerService] Gemini synthesis notice: {last_error}")
+        return {
+            "status": "error",
+            "model_used": None,
+            "error": last_error or "Unknown Gemini error",
+            "evidence_stance": None,
+            "suggested_verdict": None,
+            "confidence_percent": None,
+            "explanation": None,
+        }
+
+    def synthesize_explanation(
+        self,
+        verification_type: str,
+        language_code: str,
+        verdict: str,
+        submitted_summary: str,
+        fact_check_claims: Optional[List[Dict[str, Any]]] = None,
+        sources: Optional[List[Dict[str, Any]]] = None,
+        ai_generation: Optional[Dict[str, Any]] = None,
+        reverse_image: Optional[Dict[str, Any]] = None,
+        timeout: int = 8,
+    ) -> Optional[str]:
+        res = self.analyze_and_synthesize(
+            verification_type=verification_type,
+            language_code=language_code,
+            verdict=verdict,
+            submitted_summary=submitted_summary,
+            fact_check_claims=fact_check_claims,
+            sources=sources,
+            ai_generation=ai_generation,
+            reverse_image=reverse_image,
+            timeout=timeout,
+        )
+        return res.get("explanation")

@@ -79,6 +79,23 @@ def run_diagnostics():
     except Exception as e:
         print(f"❌ app.services.image_detector: {e}")
 
+    try:
+        from app.core.config import settings
+        print("\nExternal APIs & Deep-Learning Flags (.env):")
+        api_checks = [
+            ("GEMINI_API_KEY", bool(settings.GEMINI_API_KEY), f"model={settings.GEMINI_MODEL}"),
+            ("GOOGLE_FACTCHECK_API_KEY", bool(settings.GOOGLE_FACTCHECK_API_KEY), "ClaimReview search"),
+            ("GOOGLE_VISION_API_KEY", bool(settings.GOOGLE_VISION_API_KEY), "Web Detection reverse image"),
+            ("SERPAPI_KEY", bool(settings.SERPAPI_KEY), "Google Lens reverse image"),
+            ("HF_TOKEN", bool(settings.HF_TOKEN), "HF Router inference / private models"),
+        ]
+        for key_name, is_set, desc in api_checks:
+            badge = "✅ Configured" if is_set else "⚠️ Not set"
+            print(f"  {badge}: {key_name} ({desc})")
+        print(f"  ℹ️ ENABLE_HF_AI_IMAGE_DETECTOR={settings.ENABLE_HF_AI_IMAGE_DETECTOR} ({settings.HF_AI_IMAGE_MODEL})")
+    except Exception as e:
+        print(f"⚠️ Could not inspect API settings: {e}")
+
     print("==================================================")
 
 if __name__ == "__main__":

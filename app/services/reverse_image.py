@@ -128,6 +128,16 @@ class ReverseImageService:
             settings.GOOGLE_VISION_API_KEY if google_vision_api_key is None else google_vision_api_key
         )
         self.serpapi_key = settings.SERPAPI_KEY if serpapi_key is None else serpapi_key
+        self._last_errors: List[str] = []
+
+    @staticmethod
+    def _sanitize_error(exc: Exception) -> str:
+        if isinstance(exc, requests.HTTPError) and exc.response is not None:
+            return f"HTTP {exc.response.status_code}"
+        if isinstance(exc, requests.Timeout):
+            return "Request timed out"
+        msg = re.sub(r"([?&](?:key|api_key|token)=)[^&\s]+", r"\1***", str(exc), flags=re.IGNORECASE)
+        return msg[:120] or type(exc).__name__
 
     @property
     def is_live_search_configured(self) -> bool:
@@ -180,7 +190,9 @@ class ReverseImageService:
                 })
             return matches
         except Exception as exc:
-            print(f"[ReverseImageService] Google Vision Web Detection notice: {exc}")
+            err = self._sanitize_error(exc)
+            self._last_errors.append(f"Google Vision: {err}")
+            print(f"[ReverseImageService] Google Vision Web Detection notice: {err}")
             return []
 
     def _query_serpapi_lens(self, image_url: Optional[str] = None, timeout: int = 12) -> List[Dict[str, Any]]:
@@ -217,7 +229,9 @@ class ReverseImageService:
                 })
             return matches
         except Exception as exc:
-            print(f"[ReverseImageService] SerpAPI Lens notice: {exc}")
+            err = self._sanitize_error(exc)
+            self._last_errors.append(f"SerpAPI Lens: {err}")
+            print(f"[ReverseImageService] SerpAPI Lens notice: {err}")
             return []
 
     def analyze(
@@ -242,6 +256,7 @@ class ReverseImageService:
 
         web_matches: List[Dict[str, Any]] = []
         providers: List[str] = ["Local Perceptual Hash (dHash)"]
+        self._last_errors = []
 
         if self.google_vision_api_key:
             providers.append("Google Vision Web Detection")
@@ -249,6 +264,8 @@ class ReverseImageService:
         if self.serpapi_key and public_image_url:
             providers.append("SerpAPI Google Lens")
             web_matches.extend(self._query_serpapi_lens(public_image_url))
+
+        api_error = "; ".join(self._last_errors) if self._last_errors else None
 
         # Determine earliest known appearance date across web & local records
         candidate_dates: List[str] = []
@@ -340,8 +357,12 @@ class ReverseImageService:
             else:
                 note = f"Found {len(web_matches)} web match(es) and {len(local_dups)} local archive match(es)."
         elif self.is_live_search_configured:
-            status = "no_matches"
-            note = "No earlier visual matches found in local archive or live reverse image search."
+            if api_error:
+                status = "error"
+                note = f"Live reverse image search encountered an error ({api_error}); local perceptual-hash check completed."
+            else:
+                status = "no_matches"
+                note = "No earlier visual matches found in local archive or live reverse image search."
         else:
             status = "not_configured"
             note = (
@@ -359,4 +380,5 @@ class ReverseImageService:
             "recycled_media_suspected": recycled_suspected,
             "context_mismatch_warning": warning,
             "note": note,
+            "error": api_error,
         }

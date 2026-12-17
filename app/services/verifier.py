@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import mimetypes
 import re
@@ -19,7 +20,7 @@ from app.services.classifier import (
 )
 from app.services.database import VerificationDatabase
 from app.services.fact_check import FactCheckService
-from app.services.image_detector import ImageDetectorService
+from app.services.image_detector import EDITING_SOFTWARE_MARKERS, ImageDetectorService
 from app.services.llm_synthesizer import LLMSynthesizerService
 from app.services.retriever import RetrieverService
 from app.services.reverse_image import ReverseImageService
@@ -406,9 +407,20 @@ class VerificationOrchestrator:
         retrieval_query = (search_query_hint or analysis_text).strip()
         raw_verdict, raw_conf_pct, model_note = self.classifier.predict(analysis_text, language=lang_code)
         explanations = self.classifier.explain_patterns(analysis_text, language=lang_code)
-        matches_raw = self.retriever.find_matches(retrieval_query, language=lang_code, top_k=3)
 
-        fact_check_claims = self.fact_check_service.search_claims(retrieval_query, language=lang_code, max_results=4)
+        # Run local+live retrieval and Google Fact Check API concurrently to avoid sequential delays
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_matches = pool.submit(self.retriever.find_matches, retrieval_query, lang_code, 3)
+            fut_fc = pool.submit(
+                self.fact_check_service.search_claims_with_status,
+                retrieval_query,
+                lang_code,
+                4,
+            )
+            matches_raw = fut_matches.result()
+            fc_res = fut_fc.result()
+
+        fact_check_claims = fc_res.get("claims") or []
         fc_matches = self.fact_check_service.to_evidence_matches(fact_check_claims)
         combined_raw_matches = fc_matches + matches_raw
 
@@ -436,16 +448,81 @@ class VerificationOrchestrator:
             model_note=model_note,
         )
 
-        llm_note = self.llm_synthesizer.synthesize_explanation(
+        llm_res = self.llm_synthesizer.analyze_and_synthesize(
             verification_type=verification_type,
             language_code=lang_code,
             verdict=verdict,
             submitted_summary=display_title,
             fact_check_claims=fact_check_claims,
             sources=analyzed_sources,
+            ml_prediction=raw_verdict if model_loaded else None,
+            ml_confidence=round(raw_conf_pct, 1) if model_loaded else None,
         )
-        if llm_note:
-            explanation_text = llm_note
+
+        # Apply Gemini evidence-grounded stance refinement with strict safety guards
+        if llm_res.get("status") == "ok":
+            if llm_res.get("explanation"):
+                explanation_text = llm_res["explanation"]
+
+            stance = llm_res.get("evidence_stance")
+            sug_verdict = llm_res.get("suggested_verdict")
+            llm_conf = llm_res.get("confidence_percent")
+
+            has_fc_contradiction = any(
+                s.get("source_type") == "fact_check_api" and s.get("relationship") == "Contradicts Claim"
+                for s in analyzed_sources
+            )
+            has_fc_support = any(
+                s.get("source_type") == "fact_check_api" and s.get("relationship") == "Supports Claim"
+                for s in analyzed_sources
+            )
+            triggers = SENSATIONAL_BN_TRIGGERS if lang_code == "bn" else SENSATIONAL_EN_TRIGGERS
+            text_lower = analysis_text.lower()
+            matched_triggers = [t for t in triggers if t in text_lower]
+            strong_clickbait = (len(matched_triggers) >= 2) or (
+                bool(matched_triggers) and ("!" in analysis_text or "??" in analysis_text)
+            )
+
+            if analyzed_sources and not has_fc_contradiction:
+                if (
+                    stance == "SUPPORTS"
+                    and supporting >= 1
+                    and contradicting == 0
+                    and not strong_clickbait
+                    and verdict in ("MISLEADING", "UNVERIFIED", "INCONCLUSIVE")
+                ):
+                    verdict = "SUPPORTED"
+                    status_label = "Supported by Sources & Gemini Analysis"
+                    summary = "Retrieved live/archive sources corroborate this claim when evaluated alongside Gemini evidence reasoning."
+                    if llm_conf is not None:
+                        conf_pct = round(max(65.0, llm_conf), 1)
+                        conf_norm = round(conf_pct / 100.0, 4)
+                elif stance == "CONTRADICTS" and not has_fc_support and sug_verdict in ("FALSE", "MISLEADING"):
+                    if sug_verdict == "FALSE" and (llm_conf or 0.0) >= 75.0 and supporting == 0:
+                        verdict = "FALSE"
+                        status_label = "Contradicted by Sources & Gemini Analysis"
+                        summary = "Retrieved evidence directly contradicts this claim."
+                    elif verdict in ("SUPPORTED", "UNVERIFIED", "INCONCLUSIVE"):
+                        verdict = "MISLEADING"
+                        status_label = "Conflicting Evidence (Gemini Review)"
+                        summary = "Retrieved sources raise contradictions or missing context against this claim."
+                    if llm_conf is not None:
+                        conf_pct = round(max(60.0, llm_conf), 1)
+                        conf_norm = round(conf_pct / 100.0, 4)
+                elif stance == "MIXED" and verdict == "SUPPORTED" and not has_fc_support:
+                    verdict = "MISLEADING"
+                    status_label = "Mixed Evidence (Gemini Review)"
+                    summary = "Retrieved evidence shows mixed or nuanced context requiring caution."
+                elif (
+                    stance == "INSUFFICIENT"
+                    and supporting == 0
+                    and contradicting == 0
+                    and (conf_pct or 0.0) < 75.0
+                    and verdict in ("SUPPORTED", "FALSE")
+                ):
+                    verdict = "UNVERIFIED"
+                    status_label = "Insufficient Evidence to Verify"
+                    summary = "No decisive corroborating or debunking evidence was retrieved for this claim."
 
         # Ensure Unverified detail count reflects missing corroboration accurately
         if len(analyzed_sources) == 0 and verdict in ("UNVERIFIED", "INCONCLUSIVE"):
@@ -461,12 +538,38 @@ class VerificationOrchestrator:
             else "ISOT Word TF-IDF + LogisticRegression"
         )
         pipeline_parts = [model_name if model_loaded else "Heuristic Pattern (ML Model Offline)"]
-        pipeline_parts.append("Hybrid Corpus/Live Retrieval")
-        if self.fact_check_service.is_configured:
-            pipeline_parts.append("Google Fact Check API")
-        if self.llm_synthesizer.is_configured:
-            pipeline_parts.append("Gemini Synthesis")
+        pipeline_parts.append(f"Hybrid Retrieval ({len(matches_raw)} match{'es' if len(matches_raw) != 1 else ''})")
+        if fc_res["status"] == "ok":
+            pipeline_parts.append(f"Google Fact Check API ({len(fact_check_claims)} match)")
+        elif fc_res["status"] == "no_matches":
+            pipeline_parts.append("Google Fact Check API (0 matches)")
+        elif fc_res["status"] == "error":
+            pipeline_parts.append(f"Google Fact Check API (Failed: {fc_res.get('error')})")
+        if llm_res["status"] == "ok":
+            pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
+        elif llm_res["status"] == "error":
+            pipeline_parts.append(f"Gemini (Failed: {llm_res.get('error')})")
         pipeline_desc = " + ".join(pipeline_parts)
+
+        api_status = {
+            "gemini": {
+                "configured": self.llm_synthesizer.is_configured,
+                "status": llm_res["status"],
+                "model": llm_res.get("model_used"),
+                "stance": llm_res.get("evidence_stance"),
+                "error": llm_res.get("error"),
+            },
+            "google_fact_check": {
+                "configured": self.fact_check_service.is_configured,
+                "status": fc_res["status"],
+                "matches": len(fact_check_claims),
+                "error": fc_res.get("error"),
+            },
+            "live_web_retrieval": {
+                "status": "ok" if matches_raw else "no_matches",
+                "matches": len(matches_raw),
+            },
+        }
 
         report = {
             "success": True,
@@ -501,6 +604,7 @@ class VerificationOrchestrator:
                 "pipeline": pipeline_desc,
                 "model_loaded": model_loaded,
                 "corpus_indexed": corpus_indexed,
+                "api_status": api_status,
             },
             "url_details": url_details,
             "image_forensics": None,
@@ -612,8 +716,7 @@ class VerificationOrchestrator:
     ) -> Dict[str, Any]:
         t_start = time.perf_counter()
         clean_claim = (claim_text or "").strip() or None
-        analysis = self.image_detector.analyze_for_report(image_bytes=image_bytes, quality=quality)
-        ai_generation = self.ai_image_detector.analyze(image_bytes=image_bytes)
+        claim_lang = detect_language(clean_claim) if clean_claim else "en"
 
         verification_id = uuid.uuid4().hex[:12]
         created_at = _utc_now_iso()
@@ -634,12 +737,39 @@ class VerificationOrchestrator:
                 public_image_url = None
 
         try:
-            reverse_image = self.reverse_image_service.analyze(
-                image_bytes=image_bytes,
-                claim_text=clean_claim,
-                public_image_url=public_image_url,
-                exclude_verification_id=verification_id,
-            )
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                fut_ela = pool.submit(self.image_detector.analyze_for_report, image_bytes, quality)
+                fut_ai = pool.submit(self.ai_image_detector.analyze, image_bytes)
+                fut_rev = pool.submit(
+                    self.reverse_image_service.analyze,
+                    image_bytes,
+                    clean_claim,
+                    public_image_url,
+                    verification_id,
+                )
+                fut_fc = (
+                    pool.submit(
+                        self.fact_check_service.search_claims_with_status,
+                        clean_claim,
+                        claim_lang,
+                        3,
+                    )
+                    if clean_claim
+                    else None
+                )
+
+                analysis = fut_ela.result()
+                ai_generation = fut_ai.result()
+                reverse_image = fut_rev.result()
+                fc_res = (
+                    fut_fc.result()
+                    if fut_fc is not None
+                    else {
+                        "status": "skipped" if self.fact_check_service.is_configured else "not_configured",
+                        "claims": [],
+                        "error": None,
+                    }
+                )
         finally:
             if tmp_lens_path is not None:
                 try:
@@ -647,11 +777,7 @@ class VerificationOrchestrator:
                 except Exception:
                     pass
 
-        # Optional Fact-Check lookup if user also provided a caption/claim with the image
-        claim_lang = detect_language(clean_claim) if clean_claim else "en"
-        fact_check_claims: List[Dict[str, Any]] = []
-        if clean_claim:
-            fact_check_claims = self.fact_check_service.search_claims(clean_claim, language=claim_lang, max_results=3)
+        fact_check_claims: List[Dict[str, Any]] = fc_res.get("claims") or []
 
         # Persist uploaded original image & generated ELA visualization safely on filesystem
         # (or return compact inline data URLs when STATELESS_STORAGE=true so server disk stays clean)
@@ -691,6 +817,11 @@ class VerificationOrchestrator:
             float(feats.get("ela_mean", 0.0)) >= 3.5
             or float(feats.get("high_error_ratio", 0.0)) >= 0.05
         )
+        exif_software = str(((analysis.get("metadata") or {}).get("exif") or {}).get("Software") or "").lower()
+        editing_software_detected = bool(
+            exif_software and any(marker in exif_software for marker in EDITING_SOFTWARE_MARKERS)
+        )
+        visual_manipulation_suspected = bool(ai_generation.get("manipulation_suspected"))
 
         # Synthesize honest multimodal image verdict prioritizing strong forensic findings.
         # Clean ELA alone CANNOT verify whether a PNG/photo is real vs AI-generated.
@@ -708,6 +839,15 @@ class VerificationOrchestrator:
             status_label = "Old / Recycled Media Suspected"
             summary = reverse_image.get("context_mismatch_warning") or (
                 "Earlier web or archive appearances suggest this image may be recycled or presented out of context."
+            )
+        elif ai_label == "LIKELY_REAL" and (editing_software_detected or visual_manipulation_suspected):
+            verdict = "MISLEADING"
+            predicted_class = "possible_edited_media"
+            conf_pct = float(analysis.get("confidence", 72.0))
+            status_label = "Edited / Post-Processed Photo Indicators"
+            summary = (
+                "Image appears to originate from a real photograph, but editing software metadata or visual "
+                "manipulation indicators were detected."
             )
         elif ai_label == "LIKELY_REAL" and not strong_ela_tampering:
             verdict = "SUPPORTED"
@@ -780,7 +920,7 @@ class VerificationOrchestrator:
             explanation_parts.append(f"Context/Origin Check: {reverse_image['context_mismatch_warning']}")
         explanation_text = " ".join(explanation_parts)
 
-        llm_note = self.llm_synthesizer.synthesize_explanation(
+        llm_res = self.llm_synthesizer.analyze_and_synthesize(
             verification_type="image",
             language_code=claim_lang,
             verdict=verdict,
@@ -790,8 +930,8 @@ class VerificationOrchestrator:
             ai_generation=ai_generation,
             reverse_image=reverse_image,
         )
-        if llm_note:
-            explanation_text = llm_note
+        if llm_res.get("status") == "ok" and llm_res.get("explanation"):
+            explanation_text = llm_res["explanation"]
 
         features = analysis["features"]
         dimensions = f"{features['width']} x {features['height']} px"
@@ -802,6 +942,47 @@ class VerificationOrchestrator:
             else ("ELA LogisticRegression Pipeline" if mode_name == "ml_logistic_regression" else "ELA Heuristic Baseline")
         )
         processing_time = round(time.perf_counter() - t_start, 3)
+
+        ai_mode = str(ai_generation.get("detector_mode") or "unknown")
+        ai_part = f"AI Detector ({ai_mode})"
+        if ai_generation.get("error"):
+            ai_part = f"AI Detector (Fallback: {ai_generation['error']})"
+        rev_part = str(reverse_image.get("provider") or "dHash")
+        if reverse_image.get("error"):
+            rev_part += f" (Error: {reverse_image['error']})"
+
+        img_pipeline_parts = [f"ELA (Q={features['quality']})", ai_part, rev_part]
+        if llm_res.get("status") == "ok":
+            img_pipeline_parts.append(f"Gemini ({llm_res.get('model_used')})")
+        elif llm_res.get("status") == "error":
+            img_pipeline_parts.append(f"Gemini (Failed: {llm_res.get('error')})")
+
+        img_api_status = {
+            "gemini": {
+                "configured": self.llm_synthesizer.is_configured,
+                "status": llm_res.get("status"),
+                "model": llm_res.get("model_used"),
+                "error": llm_res.get("error"),
+            },
+            "ai_image_detector": {
+                "status": "error" if ai_generation.get("error") else ("ok" if ai_generation.get("ai_probability") is not None else "metadata_only"),
+                "mode": ai_mode,
+                "model": ai_generation.get("model_name"),
+                "error": ai_generation.get("error"),
+            },
+            "reverse_image_search": {
+                "configured": self.reverse_image_service.is_live_search_configured,
+                "status": reverse_image.get("status"),
+                "provider": reverse_image.get("provider"),
+                "error": reverse_image.get("error"),
+            },
+            "google_fact_check": {
+                "configured": self.fact_check_service.is_configured,
+                "status": fc_res.get("status"),
+                "matches": len(fact_check_claims),
+                "error": fc_res.get("error"),
+            },
+        }
 
         key_insights = list(analysis["detected_anomalies"]) + list(analysis["manipulation_indicators"])
         for sig in ai_generation.get("metadata_signals") or []:
@@ -873,9 +1054,10 @@ class VerificationOrchestrator:
                 "confidence": conf_pct,
                 "detected_language": f"Image ({features['format']})",
                 "processing_time": processing_time,
-                "pipeline": f"ELA (Q={features['quality']}) + AI Detector ({ai_generation.get('detector_mode')}) + {reverse_image.get('provider')}",
+                "pipeline": " + ".join(img_pipeline_parts),
                 "model_loaded": self.image_detector.model is not None or self.ai_image_detector.is_hf_available,
                 "corpus_indexed": bool(reverse_image.get("perceptual_hash")),
+                "api_status": img_api_status,
             },
             "url_details": None,
             "image_forensics": image_forensics_payload,
@@ -984,10 +1166,19 @@ class VerificationOrchestrator:
             })
 
         claim_lang = detect_language(clean_claim) if clean_claim else "en"
-        fact_check_claims: List[Dict[str, Any]] = []
         if clean_claim:
-            fact_check_claims = self.fact_check_service.search_claims(clean_claim, language=claim_lang, max_results=3)
+            fc_res = self.fact_check_service.search_claims_with_status(
+                clean_claim, language=claim_lang, max_results=3
+            )
+            fact_check_claims: List[Dict[str, Any]] = fc_res.get("claims") or []
             evidence_raw = self.fact_check_service.to_evidence_matches(fact_check_claims) + evidence_raw
+        else:
+            fc_res = {
+                "status": "skipped" if self.fact_check_service.is_configured else "not_configured",
+                "claims": [],
+                "error": None,
+            }
+            fact_check_claims = []
 
         analyzed_sources, supporting, contradicting, unverified_cnt = self._build_sources_and_overview(
             evidence_raw, clean_claim or (filename or "")
@@ -1039,6 +1230,35 @@ class VerificationOrchestrator:
             "review_badge": status_label,
         }
 
+        explanation_text = summary
+        llm_res = self.llm_synthesizer.analyze_and_synthesize(
+            verification_type="video",
+            language_code=claim_lang,
+            verdict=verdict,
+            submitted_summary=clean_claim or (filename or "Uploaded Video"),
+            fact_check_claims=fact_check_claims,
+            sources=analyzed_sources,
+            ai_generation={"label": "AI_GENERATED" if (agg_ai_prob and agg_ai_prob >= 65.0) else "UNCERTAIN", "ai_probability": agg_ai_prob, "detector_mode": "video_keyframes"},
+            reverse_image={"status": "matches_found" if recycled_suspected else "no_matches", "earliest_date": earliest_date, "recycled_media_suspected": recycled_suspected, "context_mismatch_warning": context_warning},
+        )
+        if llm_res.get("status") == "ok" and llm_res.get("explanation"):
+            explanation_text = llm_res["explanation"]
+
+        vid_api_status = {
+            "gemini": {
+                "configured": self.llm_synthesizer.is_configured,
+                "status": llm_res.get("status"),
+                "model": llm_res.get("model_used"),
+                "error": llm_res.get("error"),
+            },
+            "google_fact_check": {
+                "configured": self.fact_check_service.is_configured,
+                "status": fc_res.get("status"),
+                "matches": len(fact_check_claims),
+                "error": fc_res.get("error"),
+            },
+        }
+
         report = {
             "success": True,
             "verification_id": verification_id,
@@ -1062,16 +1282,17 @@ class VerificationOrchestrator:
             },
             "fact_check_claims": fact_check_claims,
             "key_insights": [forensic_assessment] + ([context_warning] if context_warning else []),
-            "explanation": summary,
+            "explanation": explanation_text,
             "technical": {
                 "model_name": "OpenCV Key-Frame Forensics + AI/Reverse Image Pipeline",
                 "predicted_class": predicted_class,
                 "confidence": conf_pct,
                 "detected_language": "Video",
                 "processing_time": processing_time,
-                "pipeline": f"Key-Frame Extraction ({len(frame_reports)} frames) + AI Inspector + {self.reverse_image_service.is_live_search_configured and 'Live' or 'Local'} Reverse Search",
+                "pipeline": f"Key-Frame Extraction ({len(frame_reports)} frames) + AI Inspector + {self.reverse_image_service.is_live_search_configured and 'Live' or 'Local'} Reverse Search" + (f" + Gemini ({llm_res.get('model_used')})" if llm_res.get("status") == "ok" else (f" + Gemini (Failed: {llm_res.get('error')})" if llm_res.get("status") == "error" else "")),
                 "model_loaded": self.video_extractor.is_available,
                 "corpus_indexed": True,
+                "api_status": vid_api_status,
             },
             "url_details": None,
             "image_forensics": None,

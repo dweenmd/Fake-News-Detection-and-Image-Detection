@@ -464,14 +464,42 @@
           meta: `Mode: ${(models.image_forensics && models.image_forensics.active_mode) || "heuristic"}`,
         },
         {
+          title: "AI Image Detector",
+          status: models.ai_image_detector && models.ai_image_detector.hf_vit_enabled ? "Deep Learning Ready" : "Metadata Only",
+          ok: Boolean(models.ai_image_detector && models.ai_image_detector.hf_vit_enabled),
+          detail: (models.ai_image_detector && models.ai_image_detector.architecture) || "EXIF/C2PA + ViT",
+          meta: `HF Token: ${models.ai_image_detector && models.ai_image_detector.hf_token_configured ? "Set" : "Unset"} | Gemini Vision: ${models.ai_image_detector && models.ai_image_detector.gemini_vision_fallback ? "Ready" : "Off"}`,
+        },
+        {
+          title: "Gemini AI Reasoning",
+          status: retrieval.gemini_evidence_synthesis ? "Key Configured" : "Not Configured",
+          ok: Boolean(retrieval.gemini_evidence_synthesis),
+          detail: retrieval.gemini_model ? `Model: ${retrieval.gemini_model}` : "Evidence-grounded claim stance & summary",
+          meta: retrieval.gemini_evidence_synthesis ? "Runs on retrieved evidence" : "Set GEMINI_API_KEY in .env / Render",
+        },
+        {
+          title: "Google Fact Check API",
+          status: retrieval.google_fact_check_api ? "Key Configured" : "Not Configured",
+          ok: Boolean(retrieval.google_fact_check_api),
+          detail: "ClaimReview archive (Rumor Scanner, Dismislab, AFP, Snopes)",
+          meta: retrieval.google_fact_check_api ? "Active on text, URL & captioned media" : "Set GOOGLE_FACTCHECK_API_KEY",
+        },
+        {
+          title: "Reverse Image Search",
+          status: retrieval.reverse_image_live_search ? "Live + dHash Active" : "Local dHash Only",
+          ok: Boolean(retrieval.reverse_image_live_search),
+          detail: retrieval.reverse_image_live_search ? "Google Vision / SerpAPI Lens + Local dHash" : "Offline perceptual hash archive only",
+          meta: retrieval.reverse_image_live_search ? "Detects old/recycled web photos" : "Set GOOGLE_VISION_API_KEY or SERPAPI_KEY",
+        },
+        {
           title: "Local Corpus Index",
           status:
             (retrieval.english_indexed_articles || 0) + (retrieval.bangla_indexed_articles || 0) > 0
               ? "Indexed"
-              : "0 Local CSV Records",
-          ok: (retrieval.english_indexed_articles || 0) + (retrieval.bangla_indexed_articles || 0) > 0,
+              : "Live Web Mode",
+          ok: true,
           detail: `EN: ${retrieval.english_indexed_articles || 0} | BN: ${retrieval.bangla_indexed_articles || 0}`,
-          meta: "Fallback: DuckDuckGo Live Search",
+          meta: "Live Retrieval: Google News RSS + DuckDuckGo",
         },
         {
           title: "Article Extraction",
@@ -1287,6 +1315,29 @@
     // Expandable Technical Details
     if (dom.resTechnicalGrid) {
       const tech = report.technical || {};
+      const apiStatus = tech.api_status || {};
+      const formatGeminiStatus = () => {
+        const g = apiStatus.gemini;
+        if (!g) return "—";
+        if (g.status === "ok") {
+          const stanceStr = g.stance ? ` • Stance: ${g.stance}` : "";
+          return `Active (${g.model || "Gemini"})${stanceStr}`;
+        }
+        if (g.status === "error") return `Failed (${g.error || "API error"})`;
+        if (g.status === "not_configured") return "Not Configured (No GEMINI_API_KEY)";
+        return g.status || "—";
+      };
+      const formatFactCheckStatus = () => {
+        const fc = apiStatus.google_fact_check;
+        if (!fc) return "—";
+        if (fc.status === "ok") return `Matched (${fc.matches ?? 0} claim review(s))`;
+        if (fc.status === "no_matches") return "Active (0 ClaimReview matches)";
+        if (fc.status === "error") return `Failed (${fc.error || "API error"})`;
+        if (fc.status === "skipped") return "Skipped (No claim text provided)";
+        if (fc.status === "not_configured") return "Not Configured";
+        return fc.status || "—";
+      };
+
       const techFields = [
         ["Verification ID", report.verification_id || "—"],
         ["Model Name", tech.model_name || "—"],
@@ -1295,9 +1346,25 @@
         ["Detected Language", tech.detected_language || report.language || "—"],
         ["Processing Time", `${tech.processing_time ?? report.processing_time ?? 0} s`],
         ["Pipeline", tech.pipeline || "—"],
+        ["Gemini AI Status", formatGeminiStatus()],
+        ["Fact-Check API Status", formatFactCheckStatus()],
         ["Model Weights Loaded", tech.model_loaded ? "Yes" : "No (Fallback/Evidence Only)"],
         ["Local Corpus Indexed", tech.corpus_indexed ? "Yes" : "No"],
       ];
+      if (apiStatus.ai_image_detector) {
+        const aiSt = apiStatus.ai_image_detector;
+        techFields.push([
+          "AI Image Engine",
+          aiSt.error ? `Fallback (${aiSt.error})` : `${aiSt.mode || "ok"} (${aiSt.model || "Inspector"})`,
+        ]);
+      }
+      if (apiStatus.reverse_image_search) {
+        const revSt = apiStatus.reverse_image_search;
+        techFields.push([
+          "Reverse Image Engine",
+          revSt.error ? `Error (${revSt.error})` : `${revSt.status || "ok"} (${revSt.provider || "dHash"})`,
+        ]);
+      }
       dom.resTechnicalGrid.innerHTML = techFields
         .map(
           ([label, val]) => `

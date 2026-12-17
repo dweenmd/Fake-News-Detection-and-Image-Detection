@@ -118,6 +118,7 @@ class TechnicalDetails(BaseModel):
     pipeline: str
     model_loaded: bool = False
     corpus_indexed: bool = False
+    api_status: Dict[str, Any] = Field(default_factory=dict)
 
 
 class UrlArticleDetails(BaseModel):
@@ -138,7 +139,9 @@ class AIGenerationAnalysis(BaseModel):
     detector_mode: str = Field(..., description="Active detector backend (e.g., 'huggingface_vit', 'metadata_signature', 'heuristic_fallback')")
     model_name: Optional[str] = None
     metadata_signals: List[str] = Field(default_factory=list)
+    manipulation_suspected: bool = False
     note: Optional[str] = None
+    error: Optional[str] = None
 
 
 class ReverseImageMatch(BaseModel):
@@ -162,6 +165,7 @@ class ReverseImageAnalysis(BaseModel):
     recycled_media_suspected: bool = False
     context_mismatch_warning: Optional[str] = None
     note: Optional[str] = None
+    error: Optional[str] = None
 
 
 class FactCheckClaimItem(BaseModel):

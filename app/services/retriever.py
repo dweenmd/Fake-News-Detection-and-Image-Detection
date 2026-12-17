@@ -240,7 +240,7 @@ class RetrieverService:
 
         return matches
 
-    def _query_google_news_rss(self, text: str, lang: str, top_k: int = 3, timeout: int = 8) -> List[Dict[str, Any]]:
+    def _query_google_news_rss(self, text: str, lang: str, top_k: int = 3, timeout: int = 6) -> List[Dict[str, Any]]:
         """
         Free, zero-API-key live news search via Google News RSS.
         Supports both Bangla (BD) and English news outlets (Prothom Alo, Daily Star, BBC, Reuters, etc.).

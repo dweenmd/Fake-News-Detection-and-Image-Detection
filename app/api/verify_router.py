@@ -262,6 +262,9 @@ def get_system_about():
             "ai_image_detector": {
                 "architecture": f"EXIF/PNG/C2PA Signature Inspector + Optional ViT ({ai_image_detector.hf_model_name})",
                 "hf_vit_enabled": ai_image_detector.is_hf_available,
+                "hf_model_name": ai_image_detector.hf_model_name,
+                "hf_token_configured": bool(settings.HF_TOKEN),
+                "gemini_vision_fallback": bool(llm.is_configured and ai_image_detector.enable_gemini),
             },
         },
         "retrieval": {
@@ -272,6 +275,7 @@ def get_system_about():
             "reverse_image_live_search": reverse_image.is_live_search_configured,
             "local_perceptual_hash_memory": True,
             "gemini_evidence_synthesis": llm.is_configured,
+            "gemini_model": llm.model_name if llm.is_configured else None,
         },
         "storage": {
             "engine": "SQLite (verifact.db) + local uploads directory + perceptual hash index",

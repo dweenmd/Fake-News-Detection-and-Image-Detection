@@ -1,8 +1,20 @@
+import re
+import threading
 from typing import Any, Dict, List, Optional
 import requests
 
 from app.core.config import settings
 from app.services.retriever import extract_search_terms
+
+
+def _sanitize_error(exc: Exception) -> str:
+    msg = str(exc)
+    msg = re.sub(r"([?&](?:key|api_key|token)=)[^&\s]+", r"\1***", msg, flags=re.IGNORECASE)
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, requests.Timeout):
+        return "Request timed out"
+    return msg[:140] or type(exc).__name__
 
 
 FALSE_RATING_TOKENS = (
@@ -38,27 +50,66 @@ class FactCheckService:
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = settings.GOOGLE_FACTCHECK_API_KEY if api_key is None else api_key
+        self._tls = threading.local()
 
     @property
     def is_configured(self) -> bool:
         return bool(self.api_key)
+
+    def search_claims_with_status(
+        self,
+        text: str,
+        language: Optional[str] = None,
+        max_results: int = 4,
+        timeout: int = 7,
+    ) -> Dict[str, Any]:
+        """
+        Searches Google Fact Check Tools API and returns both matched claims and
+        explicit runtime status ('ok', 'no_matches', 'not_configured', 'error').
+        Delegates through search_claims() so callers/mocks overriding search_claims work seamlessly.
+        """
+        self._tls.last_result = None
+        claims = self.search_claims(
+            text=text,
+            language=language,
+            max_results=max_results,
+            timeout=timeout,
+        )
+        recorded = getattr(self._tls, "last_result", None)
+        if claims:
+            if recorded and recorded.get("status") == "ok":
+                return recorded
+            return {"status": "ok", "claims": claims, "error": None, "query": extract_search_terms(text or "", max_words=12)}
+        if recorded is not None:
+            return recorded
+        return {
+            "status": "not_configured" if not self.api_key else "no_matches",
+            "claims": [],
+            "error": None,
+            "query": "",
+        }
 
     def search_claims(
         self,
         text: str,
         language: Optional[str] = None,
         max_results: int = 4,
-        timeout: int = 8,
+        timeout: int = 7,
     ) -> List[Dict[str, Any]]:
         """
         Searches Google Fact Check Tools API for matching ClaimReview records.
         Returns an empty list gracefully when no API key is configured.
         """
-        if not self.api_key or not text or not text.strip():
+        if not self.api_key:
+            self._tls.last_result = {"status": "not_configured", "claims": [], "error": None, "query": ""}
+            return []
+        if not text or not text.strip():
+            self._tls.last_result = {"status": "no_matches", "claims": [], "error": None, "query": ""}
             return []
 
         query = extract_search_terms(text, max_words=12)
         if not query:
+            self._tls.last_result = {"status": "no_matches", "claims": [], "error": None, "query": ""}
             return []
 
         params: Dict[str, Any] = {
@@ -102,10 +153,19 @@ class FactCheckService:
                         "language": lang_code,
                     })
                     if len(results) >= max_results:
+                        self._tls.last_result = {"status": "ok", "claims": results, "error": None, "query": query}
                         return results
+            self._tls.last_result = {
+                "status": "ok" if results else "no_matches",
+                "claims": results,
+                "error": None,
+                "query": query,
+            }
             return results
         except Exception as exc:
-            print(f"[FactCheckService] Google Fact Check API notice: {exc}")
+            err = _sanitize_error(exc)
+            print(f"[FactCheckService] Google Fact Check API notice: {err}")
+            self._tls.last_result = {"status": "error", "claims": [], "error": err, "query": query}
             return []
 
     @staticmethod

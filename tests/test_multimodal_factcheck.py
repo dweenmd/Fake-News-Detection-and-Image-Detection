@@ -310,6 +310,134 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         data = res.json()
         self.assertNotEqual(data["result"]["verdict"], "SUPPORTED")
 
+    def test_gemini_evidence_reasoning_resolves_tfidf_conflict_and_reports_api_status(self):
+        mock_matches = [
+            {
+                "source_type": "google_news_rss",
+                "source_label": "NASA News",
+                "title": "NASA confirms discovery of water molecules on the sunlit surface of the Moon",
+                "subject": "Live News (Google News RSS)",
+                "date": "2026-12-17",
+                "similarity_score": 0.78,
+                "snippet": "Published by NASA News: water molecules on sunlit lunar surface.",
+                "url": "https://www.nasa.gov/moon-water",
+            }
+        ]
+        mock_gemini = {
+            "status": "ok",
+            "model_used": "gemini-2.5-flash",
+            "error": None,
+            "evidence_stance": "SUPPORTS",
+            "suggested_verdict": "SUPPORTED",
+            "confidence_percent": 91.0,
+            "explanation": "Retrieved NASA News coverage directly corroborates the lunar water discovery claim.",
+        }
+        with patch.object(self.test_orchestrator.classifier, "predict", return_value=("Fake", 71.0, None)), patch.object(
+            self.test_orchestrator.retriever, "find_matches", return_value=mock_matches
+        ), patch.object(
+            self.test_orchestrator.llm_synthesizer, "analyze_and_synthesize", return_value=mock_gemini
+        ):
+            res = self.client.post(
+                "/api/verify/text",
+                json={"text": "NASA confirms discovery of water molecules on the sunlit surface of the Moon.", "language": "en"},
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["result"]["verdict"], "SUPPORTED")
+        self.assertIn("Gemini (gemini-2.5-flash)", data["technical"]["pipeline"])
+        self.assertEqual(data["technical"]["api_status"]["gemini"]["status"], "ok")
+        self.assertEqual(data["technical"]["api_status"]["gemini"]["stance"], "SUPPORTS")
+        self.assertEqual(data["explanation"], mock_gemini["explanation"])
+
+    def test_gemini_and_fact_check_errors_surfaced_without_leaking_keys(self):
+        secret_key = "AIzaSySecretTestKey123456"
+        self.test_orchestrator.llm_synthesizer.api_key = secret_key
+        self.test_orchestrator.fact_check_service.api_key = secret_key
+        try:
+            with patch("app.services.llm_synthesizer.requests.post", side_effect=RuntimeError(f"Failed for ?key={secret_key}")), patch(
+                "app.services.fact_check.requests.get", side_effect=RuntimeError(f"Auth error ?key={secret_key}")
+            ), patch.object(self.test_orchestrator.retriever, "find_matches", return_value=[]):
+                res = self.client.post(
+                    "/api/verify/text",
+                    json={"text": "Public scientific report on solar panels efficiency.", "language": "en"},
+                )
+        finally:
+            self.test_orchestrator.llm_synthesizer.api_key = ""
+            self.test_orchestrator.fact_check_service.api_key = ""
+
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        api_status = data["technical"]["api_status"]
+        self.assertEqual(api_status["gemini"]["status"], "error")
+        self.assertNotIn(secret_key, str(api_status))
+        self.assertNotIn(secret_key, data["technical"]["pipeline"])
+        self.assertEqual(api_status["google_fact_check"]["status"], "error")
+
+    def test_edited_real_photo_with_manipulation_signal_is_misleading(self):
+        mock_ai = {
+            "label": "LIKELY_REAL",
+            "ai_probability": 4.0,
+            "real_probability": 96.0,
+            "confidence": 96.0,
+            "detector_mode": "gemini_vision",
+            "model_name": "gemini-2.5-flash",
+            "metadata_signals": [],
+            "manipulation_suspected": True,
+            "note": "Analyzed with Gemini Vision.",
+            "error": None,
+        }
+        with patch.object(self.test_orchestrator.ai_image_detector, "analyze", return_value=mock_ai):
+            res = self.client.post(
+                "/api/verify/image",
+                files={"file": ("edited_real.jpg", _make_sample_jpeg(), "image/jpeg")},
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["result"]["verdict"], "MISLEADING")
+        self.assertEqual(data["result"]["predicted_class"], "possible_edited_media")
+        self.assertEqual(data["technical"]["api_status"]["ai_image_detector"]["mode"], "gemini_vision")
+
+    def test_ai_image_detector_gemini_vision_fallback_and_sanitized_error(self):
+        detector = AIImageDetectorService(enable_hf=True, hf_token="hf_secret_tok", gemini_api_key="gem_secret_key")
+
+        class _Resp403:
+            status_code = 403
+            text = "Forbidden"
+            def raise_for_status(self):
+                import requests
+                raise requests.HTTPError("403 Forbidden", response=self)
+
+        class _RespGeminiOk:
+            status_code = 200
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"text": '{"ai_probability": 91, "real_probability": 9, "manipulation_suspected": false}'}
+                                ]
+                            }
+                        }
+                    ]
+                }
+
+        def _fake_post(url, **kwargs):
+            if "huggingface.co" in url:
+                return _Resp403()
+            return _RespGeminiOk()
+
+        with patch.object(detector, "_run_hf_classifier", return_value=None), patch(
+            "app.services.ai_image_detector.requests.post", side_effect=_fake_post
+        ):
+            out = detector.analyze(_make_sample_jpeg())
+
+        self.assertEqual(out["label"], "AI_GENERATED")
+        self.assertEqual(out["detector_mode"], "gemini_vision")
+        self.assertGreaterEqual(out["ai_probability"], 90.0)
+
 
 if __name__ == "__main__":
     unittest.main()
