@@ -29,6 +29,7 @@ MODEL_FILES: List[Tuple[str, Path]] = [
     ("models/fake_news_model.joblib", BASE_DIR / "models" / "fake_news_model.joblib"),
     ("models/fake_news_model_bn.joblib", BASE_DIR / "models" / "fake_news_model_bn.joblib"),
     ("models/image_forensics_model.joblib", BASE_DIR / "models" / "image_forensics_model.joblib"),
+    ("models/image_cnn.onnx", BASE_DIR / "models" / "image_cnn.onnx"),
 ]
 
 DATA_FILES: List[Tuple[str, Path]] = [

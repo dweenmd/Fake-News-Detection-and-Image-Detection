@@ -2,10 +2,12 @@ import base64
 from importlib.util import find_spec
 from io import BytesIO
 import json
+from pathlib import Path
 import re
 import threading
 from typing import Any, Dict, List, Optional
 
+import numpy as np
 import requests
 
 from app.core.config import settings
@@ -20,6 +22,9 @@ except ImportError:
 
 hf_pipeline = None
 TRANSFORMERS_AVAILABLE = find_spec("transformers") is not None
+ORT_AVAILABLE = find_spec("onnxruntime") is not None
+IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 AI_METADATA_MARKERS = {
@@ -81,6 +86,8 @@ class AIImageDetectorService:
         self.enable_gemini = (enable_hf is not False) if gemini_api_key is None else bool(gemini_api_key)
         self._hf_clf = None
         self._hf_load_attempted = False
+        self._onnx_sess = None
+        self._onnx_load_attempted = False
         self._hf_error: Optional[str] = None
         self._gemini_error: Optional[str] = None
         self._unavailable_gemini_models: set = set()
@@ -106,8 +113,9 @@ class AIImageDetectorService:
 
     @property
     def is_hf_available(self) -> bool:
+        onnx_exists = (settings.MODELS_DIR / "image_cnn.onnx").exists()
         return bool(
-            (self.enable_hf and (TRANSFORMERS_AVAILABLE or self.hf_token))
+            (self.enable_hf and (TRANSFORMERS_AVAILABLE or self.hf_token or (ORT_AVAILABLE and onnx_exists)))
             or (self.enable_gemini and self.gemini_api_key)
         )
 
@@ -243,6 +251,45 @@ class AIImageDetectorService:
             "ai_probability": round(ai_score * 100.0, 2),
             "real_probability": round(real_score * 100.0, 2),
         }
+
+    def _ensure_onnx_session(self):
+        if not self.enable_hf or not ORT_AVAILABLE:
+            return None
+        if self._onnx_sess is not None or self._onnx_load_attempted:
+            return self._onnx_sess
+        onnx_path = settings.MODELS_DIR / "image_cnn.onnx"
+        with self._lock:
+            if self._onnx_sess is not None or self._onnx_load_attempted:
+                return self._onnx_sess
+            self._onnx_load_attempted = True
+            if not onnx_path.exists():
+                return None
+            try:
+                import onnxruntime as ort
+                self._onnx_sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+                print(f"[AIImageDetectorService] Loaded MobileNetV3 ONNX model: {onnx_path}")
+            except Exception as exc:
+                print(f"[AIImageDetectorService] Warning: could not load ONNX CNN: {exc}")
+                self._onnx_sess = None
+        return self._onnx_sess
+
+    def _run_onnx_cnn_classifier(self, img: "Image.Image") -> Optional[Dict[str, float]]:
+        sess = self._ensure_onnx_session()
+        if sess is None:
+            return None
+        try:
+            rgb = img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+            arr = np.asarray(rgb, dtype=np.float32) / 255.0
+            arr = (arr - IMAGENET_MEAN) / IMAGENET_STD
+            chw = np.transpose(arr, (2, 0, 1))[np.newaxis, ...].astype(np.float32)
+            logits = sess.run(None, {"input": chw})[0][0]
+            exp_x = np.exp(logits - np.max(logits))
+            probs = exp_x / np.sum(exp_x)
+            real_p = round(float(probs[0]) * 100.0, 2)
+            ai_p = round(float(probs[1]) * 100.0, 2)
+            return {"ai_probability": ai_p, "real_probability": real_p}
+        except Exception:
+            return None
 
     def _run_hf_classifier(self, img: "Image.Image") -> Optional[Dict[str, float]]:
         clf = self._ensure_hf_pipeline()
@@ -417,6 +464,11 @@ class AIImageDetectorService:
                     if hf_scores is not None:
                         detector_backend = "gemini_vision"
                         detector_model = str(hf_scores.get("model_used") or settings.GEMINI_MODEL)
+                if hf_scores is None and self.enable_hf:
+                    hf_scores = self._run_onnx_cnn_classifier(img)
+                    if hf_scores is not None:
+                        detector_backend = "mobilenetv3_onnx"
+                        detector_model = "MobileNetV3-Small ONNX (Local CNN)"
         except Exception as exc:
             return {
                 "label": "UNCERTAIN",

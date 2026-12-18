@@ -429,7 +429,9 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
                 return _Resp403()
             return _RespGeminiOk()
 
-        with patch.object(detector, "_run_hf_classifier", return_value=None), patch(
+        with patch.object(detector, "_run_hf_classifier", return_value=None), patch.object(
+            detector, "_run_onnx_cnn_classifier", return_value=None
+        ), patch(
             "app.services.ai_image_detector.requests.post", side_effect=_fake_post
         ):
             out = detector.analyze(_make_sample_jpeg())
