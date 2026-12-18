@@ -1,5 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import gc
 from io import BytesIO
 import mimetypes
 import re
@@ -1124,6 +1125,7 @@ class VerificationOrchestrator:
                     created_at=created_at,
                 )
 
+        gc.collect()
         return report
 
     def verify_video(

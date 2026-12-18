@@ -1,4 +1,5 @@
 from io import BytesIO
+import gc
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -148,6 +149,9 @@ class ImageDetectorService:
                 metadata = self._extract_safe_metadata(img, len(image_bytes))
                 rgb_img = img.convert("RGB")
                 width, height = rgb_img.size
+                # Cap working resolution to 1280px to prevent 512MB OOM spikes on Render Free Tier
+                if max(width, height) > 1280:
+                    rgb_img.thumbnail((1280, 1280))
 
                 # Re-compress in memory without writing temporary files to disk
                 buffer = BytesIO()
@@ -202,6 +206,9 @@ class ImageDetectorService:
             out_buf = BytesIO()
             ela_vis.save(out_buf, format="PNG")
             ela_png_bytes = out_buf.getvalue()
+
+        del diff_arr, edge_arr, hsv_arr, pixel_error
+        gc.collect()
 
         return features, metadata, ela_png_bytes
 
