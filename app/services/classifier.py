@@ -1,4 +1,5 @@
 import os
+import unicodedata
 from pathlib import Path
 from typing import Tuple, Optional, List
 import numpy as np
@@ -10,6 +11,45 @@ try:
 except ImportError:
     joblib = None
     JOBLIB_AVAILABLE = False
+
+
+# Precomposed Bangla nukta forms match the dominant encoding in Authentic-48K / Fake-1K
+_BN_UNICODE_MAP = (
+    ("\u09af\u09bc", "\u09df"),  # য় -> য়
+    ("\u09a1\u09bc", "\u09dc"),  # ড় -> ড়
+    ("\u09a2\u09bc", "\u09dd"),  # ঢ় -> ঢ়
+)
+
+# Common grammatical stopwords / filler words filtered from explainability output only
+_EXPLAIN_STOPWORDS_BN = frozenset({
+    "ও", "এবং", "আর", "বা", "কিন্তু", "তবে", "যে", "যা", "যার", "যাকে", "যারা",
+    "এই", "সেই", "ওই", "এটি", "সেটি", "তা", "তার", "তাকে", "তারা", "তাদের",
+    "এর", "এতে", "করে", "করা", "করার", "করেন", "করেছে", "করেছেন", "হয়", "হয়",
+    "হয়ে", "হয়ে", "হয়েছে", "হয়েছে", "হওয়ার", "হওয়ার", "হবে", "হবেন", "ছিলেন",
+    "থেকে", "থাকা", "থাকে", "থাকেন", "নিয়ে", "নিয়ে", "দিয়ে", "দিয়ে", "জন্য",
+    "সাথে", "সঙ্গে", "মধ্যে", "উপর", "নিচে", "কাছে", "পর", "আগে", "পরে", "বলে",
+    "বলেন", "জানান", "জানিয়েছেন", "জানিয়েছেন", "একটি", "একজন", "কোনো", "কোন",
+    "সব", "সকল", "ওপর", "যাতে", "যেন", "হলে", "না", "নয়", "নয়", "নেই", "কি", "কী",
+    "ও", "ই", "তো", "আরও", "আরো", "তাই", "ফলে", "কারণে", "মাধ্যমে", "বিষয়ে", "বিষয়ে",
+})
+
+_EXPLAIN_STOPWORDS_EN = frozenset({
+    "the", "and", "for", "that", "this", "with", "from", "are", "was", "were",
+    "have", "has", "had", "not", "but", "you", "your", "their", "they", "them",
+    "been", "will", "would", "could", "should", "about", "into", "over", "after",
+    "before", "more", "some", "also", "said", "says", "one", "two", "all", "can",
+    "its", "his", "her", "who", "what", "when", "where", "which", "while", "than",
+})
+
+
+def normalize_bangla_unicode(text: str) -> str:
+    """Normalizes Bangla Unicode nukta sequences to precomposed NFC forms."""
+    if not text:
+        return ""
+    s = unicodedata.normalize("NFC", text)
+    for decomposed, precomposed in _BN_UNICODE_MAP:
+        s = s.replace(decomposed, precomposed)
+    return s
 
 
 def detect_language(text: str) -> str:
@@ -123,8 +163,9 @@ class ClassifierService:
         lang = (language or "auto").lower().strip()
         if lang in ("auto", "detect", ""):
             lang = detect_language(text)
+        model_text = normalize_bangla_unicode(text) if lang == "bn" else text
         model = self.bn_model if lang == "bn" else self.en_model
-        reasons = extract_stylometric_patterns(text, lang)
+        reasons = extract_stylometric_patterns(model_text, lang)
 
         if model is None:
             return reasons or ["Model weights not loaded; analyzed via baseline lexical patterns."]
@@ -144,7 +185,7 @@ class ClassifierService:
                 model.steps[-1][1]
             )
 
-            tfidf_row = vec.transform([text])
+            tfidf_row = vec.transform([model_text])
             feature_names = np.array(vec.get_feature_names_out())
             coefs = clf.coef_[0]
 
@@ -152,15 +193,38 @@ class ClassifierService:
             if len(nonzero_idx) > 0:
                 contributions = tfidf_row.data * coefs[nonzero_idx]
                 sorted_order = np.argsort(contributions)
+                stopwords = _EXPLAIN_STOPWORDS_BN if lang == "bn" else _EXPLAIN_STOPWORDS_EN
 
                 def clean_token(name: str) -> str:
                     # Strip FeatureUnion step prefixes like 'word_tfidf__' or 'char_tfidf__'
                     if "__" in name:
-                        return name.split("__", 1)[1]
-                    return name
+                        return name.split("__", 1)[1].strip()
+                    return name.strip()
 
-                top_fake = [clean_token(t) for t in feature_names[nonzero_idx[sorted_order[:3]]]]
-                top_real = [clean_token(t) for t in feature_names[nonzero_idx[sorted_order[-3:]]][::-1]]
+                def pick_informative(indices: np.ndarray, limit: int = 3) -> List[str]:
+                    selected: List[str] = []
+                    seen = set()
+                    for idx in indices:
+                        tok = clean_token(str(feature_names[nonzero_idx[idx]]))
+                        tok_key = tok.lower()
+                        if not tok or tok_key in seen:
+                            continue
+                        if len(tok) <= 1 or tok_key in stopwords:
+                            continue
+                        seen.add(tok_key)
+                        selected.append(tok)
+                        if len(selected) >= limit:
+                            break
+                    if not selected:
+                        for idx in indices[:limit]:
+                            tok = clean_token(str(feature_names[nonzero_idx[idx]]))
+                            if tok and tok.lower() not in seen:
+                                seen.add(tok.lower())
+                                selected.append(tok)
+                    return selected
+
+                top_fake = pick_informative(sorted_order)
+                top_real = pick_informative(sorted_order[::-1])
 
                 reasons.append(
                     f"Key model indicators — Fake signals: [{', '.join(top_fake)}] | "
@@ -182,6 +246,7 @@ class ClassifierService:
         lang = (language or "auto").lower().strip()
         if lang in ("auto", "detect", ""):
             lang = detect_language(text)
+        model_text = normalize_bangla_unicode(text) if lang == "bn" else text
         model = self.bn_model if lang == "bn" else self.en_model
         lang_name = "Bangla" if lang == "bn" else "English"
 
@@ -200,8 +265,8 @@ class ClassifierService:
             )
 
         try:
-            pred = model.predict([text])[0]
-            probabilities = model.predict_proba([text])[0]
+            pred = model.predict([model_text])[0]
+            probabilities = model.predict_proba([model_text])[0]
             prob = float(probabilities.max())
             verdict = "Real" if str(pred) in ["1", "Real", "REAL", "True"] else "Fake"
             return verdict, round(prob * 100, 2), None

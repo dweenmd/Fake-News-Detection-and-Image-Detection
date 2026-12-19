@@ -339,9 +339,15 @@ class VerificationOrchestrator:
                 predicted_class,
                 conf_norm,
                 conf_pct,
-                "Uncorroborated • ML Leans Authentic" if conf_pct >= 70.0 else "Low Confidence • Uncorroborated",
+                (
+                    "Uncorroborated • ML Leans Authentic"
+                    if conf_pct >= 70.0
+                    else "Low Confidence • Borderline Lean"
+                    if conf_pct < 65.0
+                    else "Low Confidence • Uncorroborated"
+                ),
                 "No external corroborating or debunking sources were retrieved; ML style score alone cannot verify truth.",
-                f"Local ML model leaned authentic ({conf_pct}%), but no corroborating sources were retrieved to verify this claim.",
+                f"Local ML model leaned authentic ({conf_pct}%, {'borderline' if conf_pct < 65.0 else 'moderate'} style score), but no corroborating sources were retrieved to verify this claim.",
             )
 
         # Model predicted Fake

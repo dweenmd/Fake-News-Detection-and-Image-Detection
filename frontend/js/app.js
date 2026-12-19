@@ -943,14 +943,26 @@
           noteText = technical.model_loaded ? "Class: Forensic Check" : "Class: Baseline";
         }
       } else {
+        const confVal = Number(r.confidence_percent);
+        const isBorderline = Number.isFinite(confVal) && confVal < 65;
+        const isUncertainVerdict = verdict === "UNVERIFIED" || verdict === "INCONCLUSIVE";
         const displayClass = pClass ? pClass.toUpperCase() : "EVALUATED";
-        noteText = `Class: ${displayClass}`;
-        if (pClass === "real") {
-          badgeCls = "status-supported";
-        } else if (pClass === "fake") {
-          badgeCls = "status-false";
-        } else if (r.verdict === "MISLEADING") {
+
+        if (isUncertainVerdict) {
+          noteText = isBorderline
+            ? `ML Lean: ${displayClass} (Borderline)`
+            : `ML Lean: ${displayClass}`;
+          badgeCls = isBorderline ? "status-misleading" : "status-unverified";
+        } else if (verdict === "MISLEADING") {
+          noteText = `ML Lean: ${displayClass}`;
           badgeCls = "status-misleading";
+        } else {
+          noteText = `Class: ${displayClass}`;
+          if (pClass === "real") {
+            badgeCls = "status-supported";
+          } else if (pClass === "fake") {
+            badgeCls = "status-false";
+          }
         }
       }
       dom.resConfidenceNote.className = `inline-block mt-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold ${badgeCls}`;

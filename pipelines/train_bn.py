@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -24,10 +25,22 @@ _BN_LEAKAGE_RE = re.compile(
 )
 
 
+def normalize_bangla_unicode(text: str) -> str:
+    if not text:
+        return ""
+    s = unicodedata.normalize("NFC", text)
+    return (
+        s.replace("\u09af\u09bc", "\u09df")
+        .replace("\u09a1\u09bc", "\u09dc")
+        .replace("\u09a2\u09bc", "\u09dd")
+    )
+
+
 def clean_bn_leakage(text: str) -> str:
     if not text:
         return ""
-    s = _URL_RE.sub(" ", text)
+    s = normalize_bangla_unicode(text)
+    s = _URL_RE.sub(" ", s)
     s = _HANDLE_RE.sub(" ", s)
     s = _BN_LEAKAGE_RE.sub(" ", s)
     return re.sub(r"\s+", " ", s).strip()
