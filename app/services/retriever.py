@@ -4,7 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 import xml.etree.ElementTree as ET
 
 import requests
@@ -561,6 +561,14 @@ class RetrieverService:
                 pub_date = (item.findtext("pubDate") or "Recent News").strip()
                 source_el = item.find("source")
                 publisher = (source_el.text or "").strip() if source_el is not None and source_el.text else "Google News"
+                source_site_url = (source_el.attrib.get("url") or "").strip() if source_el is not None else ""
+                publisher_domain = ""
+                if source_site_url:
+                    try:
+                        dom = urlparse(source_site_url).netloc.lower()
+                        publisher_domain = dom[4:] if dom.startswith("www.") else dom
+                    except Exception:
+                        publisher_domain = ""
 
                 # Google News titles often end with " - Publisher Name"
                 clean_title = raw_title
@@ -584,6 +592,7 @@ class RetrieverService:
                 fetched.append({
                     "source_type": "google_news_rss",
                     "source_label": publisher,
+                    "publisher_domain": publisher_domain,
                     "title": clean_title or raw_title,
                     "subject": "Live News (Google News RSS)",
                     "date": pub_date[:22],

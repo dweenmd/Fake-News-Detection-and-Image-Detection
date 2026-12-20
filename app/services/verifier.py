@@ -50,17 +50,32 @@ def _utc_now_iso() -> str:
 def _extract_publisher_name(match: Dict[str, Any]) -> str:
     source_type = match.get("source_type", "")
     url = match.get("url")
+    source_label = str(match.get("source_label") or "").strip()
+    pub_domain = str(match.get("publisher_domain") or "").strip().lower()
+    if pub_domain.startswith("www."):
+        pub_domain = pub_domain[4:]
+
     if source_type == "local_historical":
-        return str(match.get("source_label") or "Verified News Archive")
+        return source_label or "Verified News Archive"
+
+    if source_type == "google_news_rss" or (url and "news.google.com" in str(url).lower()):
+        if source_label and source_label.lower() != "google news":
+            if pub_domain and pub_domain not in source_label.lower():
+                return f"{source_label} ({pub_domain})"
+            return source_label
+        if pub_domain:
+            return pub_domain
+
     if url:
         try:
             netloc = urlparse(url).netloc.lower()
             if netloc.startswith("www."):
                 netloc = netloc[4:]
-            return netloc or str(match.get("source_label") or "Web Reference")
+            if netloc and netloc != "news.google.com":
+                return netloc
         except Exception:
             pass
-    return str(match.get("source_label") or "Web Reference")
+    return source_label or pub_domain or "Web Reference"
 
 
 def _classify_evidence_relationship(match: Dict[str, Any], claim_text: str) -> str:
@@ -436,12 +451,16 @@ class VerificationOrchestrator:
             filtered_matches = []
             for m in matches_raw:
                 m_url = m.get("url") or ""
-                try:
-                    m_dom = urlparse(m_url).netloc.lower()
-                    if m_dom.startswith("www."):
-                        m_dom = m_dom[4:]
-                except Exception:
-                    m_dom = ""
+                m_dom = str(m.get("publisher_domain") or "").lower().strip()
+                if m_dom.startswith("www."):
+                    m_dom = m_dom[4:]
+                if not m_dom and m_url:
+                    try:
+                        m_dom = urlparse(m_url).netloc.lower()
+                        if m_dom.startswith("www."):
+                            m_dom = m_dom[4:]
+                    except Exception:
+                        m_dom = ""
                 if m_dom and (m_dom == submitted_domain or m_dom.endswith("." + submitted_domain)):
                     continue
                 filtered_matches.append(m)

@@ -494,6 +494,14 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         self.assertIn("তামিম", matches[0]["title"])
         self.assertNotIn("গ্রহটি", matches[0]["title"])
+        self.assertEqual(matches[0]["publisher_domain"], "ittefaq.com.bd")
+
+        # Publisher display name must show real outlet name + domain, never raw news.google.com
+        from app.services.verifier import _extract_publisher_name
+        rss_wrapped = dict(matches[0], url="https://news.google.com/rss/articles/CBMiTest")
+        pub_display = _extract_publisher_name(rss_wrapped)
+        self.assertEqual(pub_display, "The Daily Ittefaq (ittefaq.com.bd)")
+        self.assertNotIn("news.google.com", pub_display)
 
     def test_llm_receives_full_claim_and_insufficient_stance_downgrades_lexical_support(self):
         long_claim = (
