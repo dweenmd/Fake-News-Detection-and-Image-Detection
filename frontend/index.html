@@ -312,15 +312,15 @@
             </button>
           </div>
 
-          <!-- Grouped Presentation Sample Library: Headlines & Full Articles -->
+          <!-- Grouped Presentation Sample Library: 4 Verdict Categories (EN + BN) -->
           <div class="vf-sample-library" data-sample-library="text">
             <button type="button" class="vf-sample-library-header" data-sample-toggle aria-expanded="true">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
-                <span class="text-xs font-semibold text-[var(--text-main)]">Demo Sample Library</span>
-                <span class="vf-sample-group-badge">15 Live-Verified</span>
+                <span class="text-xs font-semibold text-[var(--text-main)]">Demo Samples</span>
+                <span class="vf-sample-group-badge">8 Verified</span>
                 <span class="hidden sm:inline-flex items-center gap-2.5 text-[11px] text-[var(--text-muted)] pl-1">
-                  <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Supported</span>
-                  <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>False</span>
+                  <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Real</span>
+                  <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>Fake</span>
                   <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-misleading"></span>Misleading</span>
                   <span class="inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-unverified"></span>Unverified</span>
                 </span>
@@ -329,12 +329,12 @@
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-            <div class="vf-sample-body grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <!-- Group 1: English Headlines -->
+            <div class="vf-sample-body grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <!-- Category 1: Real (SUPPORTED) -->
               <div class="vf-sample-group">
                 <div class="vf-sample-group-title">
-                  <span>Headlines</span>
-                  <span class="vf-sample-group-badge">English · 5</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-real"></span>Real</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   <button
@@ -342,121 +342,79 @@
                     class="sample-claim-btn vf-sample-chip"
                     title="NASA confirms discovery of water molecules on the sunlit surface of the Moon using the SOFIA airborne observatory."
                     data-sample-text="NASA confirms discovery of water molecules on the sunlit surface of the Moon using the SOFIA airborne observatory."
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span>NASA Water on Moon</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="5G towers cause coronavirus COVID-19 infection and spread the virus through radio waves."
-                    data-sample-text="5G towers cause coronavirus COVID-19 infection and spread the virus through radio waves."
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>5G Causes COVID-19</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="SHOCKING: Drinking boiled garlic water cures all viral infections in 24 hours, doctors admit they hid it!"
-                    data-sample-text="SHOCKING: Drinking boiled garlic water cures all viral infections in 24 hours, doctors admit they hid it!"
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>Garlic Water Cure Hoax</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="Drinking bleach or disinfectant cures COVID-19 coronavirus infection."
-                    data-sample-text="Drinking bleach or disinfectant cures COVID-19 coronavirus infection."
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>Bleach Cures COVID</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="Local researchers reported minor temperature changes in a small river yesterday."
-                    data-sample-text="Local researchers reported minor temperature changes in a small river yesterday."
-                  ><span class="vf-sample-dot vf-sample-dot-unverified"></span><span>Local River Change</span></button>
-                </div>
-              </div>
-
-              <!-- Group 2: Bangla Headlines -->
-              <div class="vf-sample-group">
-                <div class="vf-sample-group-title">
-                  <span>শিরোনাম (Headlines)</span>
-                  <span class="vf-sample-group-badge">বাংলা · 4</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
+                  ><span>Sample 1 (EN)</span></button>
                   <button
                     type="button"
                     class="sample-claim-btn vf-sample-chip"
                     title="মুক্তিযুদ্ধের লাখো পৃষ্ঠার দলিল জাতীয় জাদুঘরে সংরক্ষিত রয়েছে।"
                     data-sample-text="মুক্তিযুদ্ধের লাখো পৃষ্ঠার দলিল জাতীয় জাদুঘরে সংরক্ষিত রয়েছে।"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span>মুক্তিযুদ্ধের দলিল</span></button>
+                  ><span>Sample 2 (BN)</span></button>
+                </div>
+              </div>
+
+              <!-- Category 2: Fake (FALSE) -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-fake"></span>Fake</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     class="sample-claim-btn vf-sample-chip"
-                    title="সুপ্রিম কোর্টের সব এজলাসে কালেমা তাইয়্যেবা প্রদর্শনের নির্দেশ দিয়েছেন প্রধান বিচারপতি।"
-                    data-sample-text="সুপ্রিম কোর্টের সব এজলাসে কালেমা তাইয়্যেবা প্রদর্শনের নির্দেশ দিয়েছেন প্রধান বিচারপতি।"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span>এজলাসে কালেমা তাইয়্যেবা</span></button>
+                    title="5G towers cause coronavirus COVID-19 infection and spread the virus through radio waves."
+                    data-sample-text="5G towers cause coronavirus COVID-19 infection and spread the virus through radio waves."
+                  ><span>Sample 1 (EN)</span></button>
                   <button
                     type="button"
                     class="sample-claim-btn vf-sample-chip"
                     title="পদ্মা সেতুতে মানুষের মাথা লাগবে বলে গুজব ছড়িয়ে পড়েছে।"
                     data-sample-text="পদ্মা সেতুতে মানুষের মাথা লাগবে বলে গুজব ছড়িয়ে পড়েছে।"
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>পদ্মা সেতুতে মাথার গুজব</span></button>
+                  ><span>Sample 2 (BN)</span></button>
+                </div>
+              </div>
+
+              <!-- Category 3: Misleading (MISLEADING) -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-misleading"></span>Misleading</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    class="sample-claim-btn vf-sample-chip"
+                    title="BREAKING SHOCKING: Elon Musk buys Coca-Cola company to put cocaine back in the drink!"
+                    data-sample-text="BREAKING SHOCKING: Elon Musk buys Coca-Cola company to put cocaine back in the drink!"
+                  ><span>Sample 1 (EN)</span></button>
+                  <button
+                    type="button"
+                    class="sample-claim-btn vf-sample-chip"
+                    title="পদ্মা সেতু নির্মাণে মানুষের মাথা লাগবে—এমন দাবি সামাজিক যোগাযোগমাধ্যমে ছড়িয়ে পড়েছে। তবে সেতু কর্তৃপক্ষ ও আইনশৃঙ্খলা বাহিনী স্পষ্ট জানিয়েছে এটি সম্পূর্ণ ভিত্তিহীন গুজব এবং এতে বিভ্রান্ত না হওয়ার আহ্বান জানানো হয়েছে।"
+                    data-sample-text="পদ্মা সেতু নির্মাণে মানুষের মাথা লাগবে—এমন দাবি সামাজিক যোগাযোগমাধ্যমে ছড়িয়ে পড়েছে। তবে সেতু কর্তৃপক্ষ ও আইনশৃঙ্খলা বাহিনী স্পষ্ট জানিয়েছে এটি সম্পূর্ণ ভিত্তিহীন গুজব এবং এতে বিভ্রান্ত না হওয়ার আহ্বান জানানো হয়েছে।"
+                  ><span>Sample 2 (BN)</span></button>
+                </div>
+              </div>
+
+              <!-- Category 4: Unverified (UNVERIFIED) -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-unverified"></span>Unverified</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    class="sample-claim-btn vf-sample-chip"
+                    title="Local researchers reported minor temperature changes in a small river yesterday."
+                    data-sample-text="Local researchers reported minor temperature changes in a small river yesterday."
+                  ><span>Sample 1 (EN)</span></button>
                   <button
                     type="button"
                     class="sample-claim-btn vf-sample-chip"
                     title="গতকাল একটি স্থানীয় নদীর পানির তাপমাত্রা সামান্য পরিবর্তন হয়েছে বলে কয়েকজন গবেষক জানিয়েছেন।"
                     data-sample-text="গতকাল একটি স্থানীয় নদীর পানির তাপমাত্রা সামান্য পরিবর্তন হয়েছে বলে কয়েকজন গবেষক জানিয়েছেন।"
-                  ><span class="vf-sample-dot vf-sample-dot-unverified"></span><span>নদীর পানির তাপমাত্রা</span></button>
-                </div>
-              </div>
-
-              <!-- Group 3: Full Articles (English) -->
-              <div class="vf-sample-group">
-                <div class="vf-sample-group-title">
-                  <span>Full Articles &amp; Claims</span>
-                  <span class="vf-sample-group-badge">English · 3</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="Multi-sentence NASA SOFIA lunar water discovery report"
-                    data-sample-text="NASA announced that its Stratospheric Observatory for Infrared Astronomy (SOFIA) confirmed water molecules on the sunlit surface of the Moon for the first time. Researchers detected the molecules in Clavius Crater, one of the largest craters visible from Earth in the Moon's southern hemisphere. Previously, water had only been detected in cold, permanently shadowed regions near the lunar poles."
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span>NASA SOFIA Report</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="Multi-sentence viral health hoax claiming bleach cures COVID-19"
-                    data-sample-text="SHOCKING HEALTH CLAIM: Drinking bleach or household disinfectant kills coronavirus inside the human body and completely cures COVID-19, according to anonymous online chain messages. Medical regulators warn this claim is widely circulated online."
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>Disinfectant Hoax Claim</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="Multi-sentence Chandrayaan-3 mission summary (mixed source signals)"
-                    data-sample-text="India's Chandrayaan-3 mission made history in August 2023 when the Vikram lander touched down softly near the Moon's south pole, making India the fourth country to land on the lunar surface and the first to reach the south polar region. The Indian Space Research Organisation deployed the Pragyan rover to analyze surface soil and minerals."
-                  ><span class="vf-sample-dot vf-sample-dot-misleading"></span><span>Chandrayaan-3 (Mixed Signals)</span></button>
-                </div>
-              </div>
-
-              <!-- Group 4: Full Articles & Posts (Bangla) -->
-              <div class="vf-sample-group">
-                <div class="vf-sample-group-title">
-                  <span>পূর্ণ আর্টিকেল ও পোস্ট</span>
-                  <span class="vf-sample-group-badge">বাংলা · 3</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="একাধিক বাক্যের যাচাইকৃত সংবাদ অনুচ্ছেদ"
-                    data-sample-text="সুপ্রিম কোর্টের সব এজলাসে 'কালেমা তাইয়্যেবা' প্রদর্শনের নির্দেশ দিয়েছেন প্রধান বিচারপতি। সুপ্রিম কোর্ট প্রশাসনের পক্ষ থেকে এ বিষয়ে প্রয়োজনীয় ব্যবস্থা নেওয়ার নির্দেশনা জারি করা হয়েছে বলে একাধিক গণমাধ্যমের প্রতিবেদনে জানানো হয়েছে।"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span>কালেমা তাইয়্যেবা প্রতিবেদন</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="গুজব ও সরকারি ব্যাখ্যা মিলিয়ে বিভ্রান্তিকর/মিশ্র পোস্ট"
-                    data-sample-text="পদ্মা সেতু নির্মাণে মানুষের মাথা লাগবে—এমন দাবি সামাজিক যোগাযোগমাধ্যমে ছড়িয়ে পড়েছে। তবে সেতু কর্তৃপক্ষ ও আইনশৃঙ্খলা বাহিনী স্পষ্ট জানিয়েছে এটি সম্পূর্ণ ভিত্তিহীন গুজব এবং এতে বিভ্রান্ত না হওয়ার আহ্বান জানানো হয়েছে।"
-                  ><span class="vf-sample-dot vf-sample-dot-misleading"></span><span>পদ্মা সেতু গুজব ও ব্যাখ্যা</span></button>
-                  <button
-                    type="button"
-                    class="sample-claim-btn vf-sample-chip"
-                    title="একাধিক দাবিযুক্ত সামাজিক পোস্ট (হুক-লাইন ফিল্টার + প্যারালাল সার্চ ডেমো)"
-                    data-sample-text="পৃথিবী কিন্তু আসলেই গোল! ২০২৩ ওয়ার্ল্ডকাপের সময় তামিমকে বাচ্চা বলে পডকাস্ট করছিলো সাকিব আল হাসান। তখন দলের ক্যাপ্টেন ছিলো সাকিব। তখন তামিমকে নিচে ব্যাটিং করতে বলায় কান্না করে অবসর নেন। এতদিন পর তামিম ইকবাল হলেন ক্রিকেট বোর্ডের সভাপতি। এখন তিনি সাকিব আল হাসানকে বাংলাদেশ ক্রিকেট থেকেই বাদ দিয়ে দিয়েছেন।"
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span>সাকিব–তামিম (মাল্টি-ক্লেইম)</span></button>
+                  ><span>Sample 2 (BN)</span></button>
                 </div>
               </div>
             </div>
@@ -531,81 +489,97 @@
             </div>
           </div>
 
-          <!-- Grouped Presentation Sample URL Library -->
+          <!-- Grouped Presentation Sample URL Library: 4 Verdict Categories -->
           <div class="vf-sample-library" data-sample-library="url">
             <button type="button" class="vf-sample-library-header" data-sample-toggle aria-expanded="true">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="text-xs font-semibold text-[var(--text-main)]">Demo Article URLs</span>
-                <span class="vf-sample-group-badge">6 Live-Verified</span>
+                <span class="vf-sample-group-badge">7 Verified</span>
               </div>
               <svg class="vf-sample-chevron w-4 h-4 text-[var(--text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-            <div class="vf-sample-body grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              <!-- Group 1: Verified News (EN) -->
+            <div class="vf-sample-body grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <!-- Category 1: Real -->
               <div class="vf-sample-group">
                 <div class="vf-sample-group-title">
-                  <span>Verified News</span>
-                  <span class="vf-sample-group-badge">EN · 2</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-real"></span>Real</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
                 </div>
-                <div class="flex flex-col gap-1.5">
+                <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
+                    class="sample-url-btn vf-sample-chip"
                     title="https://www.bbc.co.uk/weather/articles/cmrlgy65j52zo"
                     data-sample-url="https://www.bbc.co.uk/weather/articles/cmrlgy65j52zo"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span class="truncate">BBC Weather (Warmest Year)</span></button>
+                  ><span>Sample 1 (EN)</span></button>
                   <button
                     type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
-                    title="https://www.bbc.co.uk/news/articles/c933gxxexlkpo"
-                    data-sample-url="https://www.bbc.co.uk/news/articles/c933gxxexlkpo"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span class="truncate">BBC Science (Birdsong)</span></button>
-                </div>
-              </div>
-
-              <!-- Group 2: Verified News (Bangla) -->
-              <div class="vf-sample-group">
-                <div class="vf-sample-group-title">
-                  <span>যাচাইকৃত সংবাদ</span>
-                  <span class="vf-sample-group-badge">বাংলা · 2</span>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
+                    class="sample-url-btn vf-sample-chip"
                     title="https://www.bbc.com/bengali/articles/cwdd11e24nd3o"
                     data-sample-url="https://www.bbc.com/bengali/articles/cwdd11e24nd3o"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span class="truncate">BBC বাংলা (শীতের তাপমাত্রা)</span></button>
-                  <button
-                    type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
-                    title="https://dailybanglapost.com/law-courts/78509"
-                    data-sample-url="https://dailybanglapost.com/law-courts/78509"
-                  ><span class="vf-sample-dot vf-sample-dot-real"></span><span class="truncate">Daily Bangla Post (আদালত)</span></button>
+                  ><span>Sample 2 (BN)</span></button>
                 </div>
               </div>
 
-              <!-- Group 3: Satire / Fake Sites -->
+              <!-- Category 2: Fake / Satire -->
               <div class="vf-sample-group">
                 <div class="vf-sample-group-title">
-                  <span>Satire / Fake Site</span>
-                  <span class="vf-sample-group-badge">EN · 2</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-fake"></span>Fake</span>
+                  <span class="vf-sample-group-badge">EN</span>
                 </div>
-                <div class="flex flex-col gap-1.5">
+                <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
+                    class="sample-url-btn vf-sample-chip"
                     title="https://theonion.com/aluminum-can-dropped-into-recycling-with-rare-air-of-confidence/"
                     data-sample-url="https://theonion.com/aluminum-can-dropped-into-recycling-with-rare-air-of-confidence/"
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span class="truncate">The Onion (Recycling Can)</span></button>
+                  ><span>Sample 1 (EN)</span></button>
+                </div>
+              </div>
+
+              <!-- Category 3: Misleading -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-misleading"></span>Misleading</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    class="sample-url-btn vf-sample-chip w-full"
-                    title="https://theonion.com/special-teams-coach-encourages-kicker-to-make-field-goal/"
-                    data-sample-url="https://theonion.com/special-teams-coach-encourages-kicker-to-make-field-goal/"
-                  ><span class="vf-sample-dot vf-sample-dot-fake"></span><span class="truncate">The Onion (Coach Field Goal)</span></button>
+                    class="sample-url-btn vf-sample-chip"
+                    title="https://en.wikipedia.org/wiki/Padma_Bridge"
+                    data-sample-url="https://en.wikipedia.org/wiki/Padma_Bridge"
+                  ><span>Sample 1 (EN)</span></button>
+                  <button
+                    type="button"
+                    class="sample-url-btn vf-sample-chip"
+                    title="https://bn.wikipedia.org/wiki/%E0%A6%AA%E0%A6%A6%E0%A7%8D%E0%A6%AE%E0%A6%BE_%E0%A6%B8%E0%A7%87%E0%A6%A4%E0%A7%81"
+                    data-sample-url="https://bn.wikipedia.org/wiki/%E0%A6%AA%E0%A6%A6%E0%A7%8D%E0%A6%AE%E0%A6%BE_%E0%A6%B8%E0%A7%87%E0%A6%A4%E0%A7%81"
+                  ><span>Sample 2 (BN)</span></button>
+                </div>
+              </div>
+
+              <!-- Category 4: Unverified -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-unverified"></span>Unverified</span>
+                  <span class="vf-sample-group-badge">EN · BN</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    class="sample-url-btn vf-sample-chip"
+                    title="https://www.npr.org/2026/12/20/g-s1-159191/restart-old-habit-life-kit-guide-trying-again"
+                    data-sample-url="https://www.npr.org/2026/12/20/g-s1-159191/restart-old-habit-life-kit-guide-trying-again"
+                  ><span>Sample 1 (EN)</span></button>
+                  <button
+                    type="button"
+                    class="sample-url-btn vf-sample-chip"
+                    title="https://motikontho.wordpress.com/"
+                    data-sample-url="https://motikontho.wordpress.com/"
+                  ><span>Sample 2 (BN)</span></button>
                 </div>
               </div>
             </div>
@@ -658,59 +632,35 @@
             </div>
           </div>
 
-          <!-- Grouped Presentation Sample Image Library -->
+          <!-- Grouped Presentation Sample Image Library: Real, Fake / AI & Misleading -->
           <div class="vf-sample-library" data-sample-library="image">
             <button type="button" class="vf-sample-library-header" data-sample-toggle aria-expanded="true">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="text-xs font-semibold text-[var(--text-main)]">Demo Sample Images</span>
-                <span class="vf-sample-group-badge">8 Verified Samples</span>
+                <span class="vf-sample-group-badge">6 Verified</span>
               </div>
               <svg class="vf-sample-chevron w-4 h-4 text-[var(--text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-            <div class="vf-sample-body grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <!-- Group 1: Authentic Photos -->
+            <div class="vf-sample-body grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <!-- Category 1: Real -->
               <div class="vf-sample-group">
                 <div class="vf-sample-group-title">
-                  <span>Authentic Photos</span>
-                  <span class="vf-sample-group-badge">Real · 4</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-real"></span>Real</span>
+                  <span class="vf-sample-group-badge">2</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div class="flex flex-col gap-1.5">
                   <button
                     type="button"
                     class="sample-image-btn vf-sample-img-card"
                     data-sample-image="assets/samples/real_photo.jpg"
                     data-sample-name="real_photo.jpg"
                   >
-                    <img src="assets/samples/real_photo.jpg" alt="Wildlife elephants" loading="lazy" class="vf-sample-thumb" />
+                    <img src="assets/samples/real_photo.jpg" alt="Real sample 1" loading="lazy" class="vf-sample-thumb" />
                     <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Wildlife Elephants</p>
-                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Real Photo</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    class="sample-image-btn vf-sample-img-card"
-                    data-sample-image="assets/samples/real_cityscape.jpg"
-                    data-sample-name="real_cityscape.jpg"
-                  >
-                    <img src="assets/samples/real_cityscape.jpg" alt="Night cityscape skyline" loading="lazy" class="vf-sample-thumb" />
-                    <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Night Cityscape</p>
-                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Real Photo</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    class="sample-image-btn vf-sample-img-card"
-                    data-sample-image="assets/samples/real_bridge.jpg"
-                    data-sample-name="real_bridge.jpg"
-                  >
-                    <img src="assets/samples/real_bridge.jpg" alt="Brooklyn bridge dusk" loading="lazy" class="vf-sample-thumb" />
-                    <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Brooklyn Bridge</p>
-                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Real Photo</p>
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 1</p>
+                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">Real Photo</p>
                     </div>
                   </button>
                   <button
@@ -719,32 +669,32 @@
                     data-sample-image="assets/samples/real_street.jpg"
                     data-sample-name="real_street.jpg"
                   >
-                    <img src="assets/samples/real_street.jpg" alt="Urban street architecture" loading="lazy" class="vf-sample-thumb" />
+                    <img src="assets/samples/real_street.jpg" alt="Real sample 2" loading="lazy" class="vf-sample-thumb" />
                     <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Urban Street View</p>
-                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-real"></span>Real Photo</p>
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 2</p>
+                      <p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">Real Photo</p>
                     </div>
                   </button>
                 </div>
               </div>
 
-              <!-- Group 2: AI-Generated Images -->
+              <!-- Category 2: Fake / AI -->
               <div class="vf-sample-group">
                 <div class="vf-sample-group-title">
-                  <span>AI-Generated Images</span>
-                  <span class="vf-sample-group-badge">Synthetic · 4</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-fake"></span>Fake / AI</span>
+                  <span class="vf-sample-group-badge">2</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div class="flex flex-col gap-1.5">
                   <button
                     type="button"
                     class="sample-image-btn vf-sample-img-card"
                     data-sample-image="assets/samples/ai_steampunk_cat.jpg"
                     data-sample-name="ai_steampunk_cat.jpg"
                   >
-                    <img src="assets/samples/ai_steampunk_cat.jpg" alt="AI steampunk cat" loading="lazy" class="vf-sample-thumb" />
+                    <img src="assets/samples/ai_steampunk_cat.jpg" alt="AI sample 1" loading="lazy" class="vf-sample-thumb" />
                     <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Steampunk Cat</p>
-                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>AI-Generated</p>
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 1</p>
+                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium">AI-Generated</p>
                     </div>
                   </button>
                   <button
@@ -753,34 +703,44 @@
                     data-sample-image="assets/samples/ai_fantasy_castle.jpg"
                     data-sample-name="ai_fantasy_castle.jpg"
                   >
-                    <img src="assets/samples/ai_fantasy_castle.jpg" alt="AI fantasy castle" loading="lazy" class="vf-sample-thumb" />
+                    <img src="assets/samples/ai_fantasy_castle.jpg" alt="AI sample 2" loading="lazy" class="vf-sample-thumb" />
                     <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Fantasy Castle</p>
-                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>AI-Generated</p>
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 2</p>
+                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium">AI-Generated</p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Category 3: Misleading (Edited / Recycled) -->
+              <div class="vf-sample-group">
+                <div class="vf-sample-group-title">
+                  <span class="inline-flex items-center gap-1.5"><span class="vf-sample-dot vf-sample-dot-misleading"></span>Misleading</span>
+                  <span class="vf-sample-group-badge">2</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    class="sample-image-btn vf-sample-img-card"
+                    data-sample-image="assets/samples/edited_bridge_exif.jpg"
+                    data-sample-name="edited_bridge_exif.jpg"
+                  >
+                    <img src="assets/samples/edited_bridge_exif.jpg" alt="Edited sample 1" loading="lazy" class="vf-sample-thumb" />
+                    <div class="min-w-0 flex-1">
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 1</p>
+                      <p class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Edited / EXIF</p>
                     </div>
                   </button>
                   <button
                     type="button"
                     class="sample-image-btn vf-sample-img-card"
-                    data-sample-image="assets/samples/ai_eco_towers.jpg"
-                    data-sample-name="ai_eco_towers.jpg"
+                    data-sample-image="assets/samples/real_cityscape.jpg"
+                    data-sample-name="real_cityscape.jpg"
                   >
-                    <img src="assets/samples/ai_eco_towers.jpg" alt="AI eco-city towers" loading="lazy" class="vf-sample-thumb" />
+                    <img src="assets/samples/real_cityscape.jpg" alt="Recycled sample 2" loading="lazy" class="vf-sample-thumb" />
                     <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Eco-City Towers</p>
-                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>AI-Generated</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    class="sample-image-btn vf-sample-img-card"
-                    data-sample-image="assets/samples/ai_generated.jpg"
-                    data-sample-name="ai_generated.jpg"
-                  >
-                    <img src="assets/samples/ai_generated.jpg" alt="AI illustrated portrait" loading="lazy" class="vf-sample-thumb" />
-                    <div class="min-w-0 flex-1">
-                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Illustrated Portrait</p>
-                      <p class="text-[11px] text-red-700 dark:text-red-400 font-medium inline-flex items-center gap-1"><span class="vf-sample-dot vf-sample-dot-fake"></span>AI-Generated</p>
+                      <p class="text-xs font-semibold text-[var(--text-main)] truncate">Sample 2</p>
+                      <p class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Recycled / Reuse</p>
                     </div>
                   </button>
                 </div>
