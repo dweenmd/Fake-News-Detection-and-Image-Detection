@@ -103,8 +103,9 @@ class LLMSynthesizerService:
             for c in (fact_check_claims or [])[:4]
         ]
         src_lines = [
-            f"- {s.get('publisher')} [{s.get('relationship')}]: {s.get('title', '')[:120]} ({s.get('date') or 'n/a'})"
-            for s in (sources or [])[:4]
+            f"- {s.get('publisher')} [{s.get('relationship')}]: {s.get('title', '')[:140]} ({s.get('date') or 'n/a'})"
+            + (f" — {str(s.get('snippet') or '')[:160]}" if s.get("snippet") else "")
+            for s in (sources or [])[:6]
         ]
 
         media_lines: List[str] = []
@@ -129,17 +130,22 @@ class LLMSynthesizerService:
 
         prompt = (
             f"You are VeriFact AI, a strict, neutral fact-checking analyst.\n"
-            f"Evaluate ONLY the evidence listed below against the submitted claim/media. "
+            f"Read the ENTIRE submitted claim/content carefully—do NOT focus only on the opening line or rhetorical hook.\n"
+            f"Evaluate ONLY the evidence listed below against ALL core factual claims in the submitted text. "
+            f"If retrieved sources only match a peripheral phrase or one minor detail while the main factual claims are "
+            f"unverified or contradicted, set evidence_stance to MIXED or INSUFFICIENT (never SUPPORTS), and explain "
+            f"which main claims are supported vs. unsupported/contradicted. "
             f"Never invent dates, URLs, or external facts not listed.\n\n"
             f"Return ONLY valid JSON with keys:\n"
             f'{{"evidence_stance": "SUPPORTS|CONTRADICTS|MIXED|INSUFFICIENT", '
             f'"suggested_verdict": "SUPPORTED|FALSE|MISLEADING|UNVERIFIED", '
             f'"confidence_percent": <number 0-100>, '
-            f'"explanation": "<2-3 concise sentences in {target_lang} grounded ONLY in the evidence below>"}}\n\n'
+            f'"explanation": "<2-4 concise sentences in {target_lang} grounded ONLY in the evidence below; '
+            f'for multi-claim posts, explicitly state which sub-claims are corroborated by sources vs. unverified or contradicted>"}}\n\n'
             f"Type: {verification_type}\n"
             f"Preliminary System Verdict: {verdict}\n"
             f"{ml_line}\n"
-            f"Input Summary: {submitted_summary[:400]}\n"
+            f"Submitted Claim / Content:\n{submitted_summary[:1800]}\n"
             f"Fact-Check Matches:\n{chr(10).join(fc_lines) if fc_lines else '- None'}\n"
             f"Web/Archive Sources:\n{chr(10).join(src_lines) if src_lines else '- None'}\n"
             f"Media Forensics:\n{chr(10).join(media_lines) if media_lines else '- N/A'}\n"
@@ -149,7 +155,7 @@ class LLMSynthesizerService:
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
                 "temperature": 0.15,
-                "maxOutputTokens": 340,
+                "maxOutputTokens": 520,
                 "responseMimeType": "application/json",
             },
         }
@@ -173,7 +179,7 @@ class LLMSynthesizerService:
                     # Fallback if older model endpoint rejects responseMimeType
                     payload_plain = {
                         "contents": payload["contents"],
-                        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 340},
+                        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 520},
                     }
                     resp = requests.post(url, json=payload_plain, timeout=timeout)
                 resp.raise_for_status()

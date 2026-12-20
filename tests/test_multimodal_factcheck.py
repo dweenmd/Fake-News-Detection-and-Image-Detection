@@ -14,7 +14,7 @@ from app.services.classifier import ClassifierService
 from app.services.container import get_image_detector, get_orchestrator
 from app.services.database import VerificationDatabase
 from app.services.fact_check import FactCheckService, classify_fact_check_rating
-from app.services.retriever import RetrieverService
+from app.services.retriever import RetrieverService, extract_search_queries, extract_search_terms
 from app.services.reverse_image import ReverseImageService, compute_dhash
 from app.services.verifier import VerificationOrchestrator
 
@@ -451,6 +451,95 @@ class TestMultimodalFactCheckCapabilities(unittest.TestCase):
                 )
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["result"]["verdict"], "UNVERIFIED")
+
+    def test_multi_sentence_hook_line_does_not_hijack_search_or_overlap(self):
+        fb_post = (
+            "পৃথিবী কিন্তু আসলেই গোল! ২০২৩ ওয়ার্ল্ডকাপের সময় তামিমকে বাচ্চা বলে পডকাস্ট করছিলো সাকিব আল হাসান। "
+            "তখন দলের ক্যাপ্টেন ছিলো সাকিব। তখন তামিমকে নিচে ব্যাটিং করতে বলায় কান্না করে অবসর নেন। "
+            "এতদিন পর তামিম ইকবাল হলেন সেই ক্রিকেট বোর্ডের বস, মানে সভাপতি। "
+            "এখন তিনি সাকিব হাসানকে বাংলাদেশ ক্রিকেট থেকেই রিমুভ করে দিয়েছেন।"
+        )
+        queries = extract_search_queries(fb_post, lang="bn", max_words=10, max_queries=3)
+        primary = extract_search_terms(fb_post, max_words=10)
+        self.assertGreaterEqual(len(queries), 2)
+        self.assertNotIn("পৃথিবী", primary)
+        self.assertTrue(any("তামিম" in q and "সাকিব" in q for q in queries))
+        # Colloquial Bangla "ওয়ার্ল্ডকাপ" should map to journalistic "বিশ্বকাপ" in sub-claim queries
+        self.assertTrue(any("বিশ্বকাপ" in q for q in queries))
+
+        mixed_rss = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>পৃথিবী কি আসলেই গোল, জানুন এই গ্রহটি সম্পর্কে চমকপ্রদ দশটি তথ্য - The Daily Ittefaq</title>
+            <link>https://www.ittefaq.com.bd/science/earth-round</link>
+            <pubDate>Sat, 22 Apr 2023 07:00:00 GMT</pubDate>
+            <source url="https://www.ittefaq.com.bd">The Daily Ittefaq</source>
+          </item>
+          <item>
+            <title>সাকিবের ফেরা নিয়ে যা বললেন তামিম ইকবাল ও ক্রিকেট বোর্ড - The Daily Ittefaq</title>
+            <link>https://www.ittefaq.com.bd/sports/shakib-tamim</link>
+            <pubDate>Thu, 18 Dec 2026 09:00:00 GMT</pubDate>
+            <source url="https://www.ittefaq.com.bd">The Daily Ittefaq</source>
+          </item>
+        </channel></rss>""".encode("utf-8")
+
+        class _FakeResp:
+            content = mixed_rss
+            def raise_for_status(self):
+                return None
+
+        with patch("app.services.retriever.requests.get", return_value=_FakeResp()):
+            matches = self.test_orchestrator.retriever._query_google_news_rss(fb_post, "bn", top_k=3)
+
+        self.assertEqual(len(matches), 1)
+        self.assertIn("তামিম", matches[0]["title"])
+        self.assertNotIn("গ্রহটি", matches[0]["title"])
+
+    def test_llm_receives_full_claim_and_insufficient_stance_downgrades_lexical_support(self):
+        long_claim = (
+            "পৃথিবী কিন্তু আসলেই গোল!\n"
+            "২০২৩ ওয়ার্ল্ডকাপের সময় তামিমকে নিয়ে বিতর্ক হয়েছিল সাকিব আল হাসানের। "
+            "এতদিন পর তামিম ইকবাল হলেন ক্রিকেট বোর্ডের সভাপতি এবং সাকিবকে বাংলাদেশ ক্রিকেট থেকে রিমুভ করে দিয়েছেন।"
+        )
+        captured = {}
+
+        def _fake_llm(**kwargs):
+            captured["submitted_summary"] = kwargs.get("submitted_summary", "")
+            return {
+                "status": "ok",
+                "model_used": "gemini-2.5-flash-lite",
+                "error": None,
+                "evidence_stance": "INSUFFICIENT",
+                "suggested_verdict": "UNVERIFIED",
+                "confidence_percent": 40.0,
+                "explanation": "প্রাপ্ত সংবাদে মূল দাবিটির পর্যাপ্ত প্রমাণ নেই।",
+            }
+
+        mock_matches = [
+            {
+                "source_type": "google_news_rss",
+                "source_label": "Example Sports",
+                "title": "তামিম ইকবাল ও সাকিব আল হাসানকে নিয়ে বাংলাদেশ ক্রিকেট বোর্ডের আলোচনা",
+                "subject": "Live News (Google News RSS)",
+                "date": "2026-12-18",
+                "similarity_score": 0.78,
+                "snippet": "Published by Example Sports",
+                "url": "https://example.com/sports",
+            }
+        ]
+        with patch.object(self.test_orchestrator.classifier, "predict", return_value=("Real", 88.0, None)), patch.object(
+            self.test_orchestrator.retriever, "find_matches", return_value=mock_matches
+        ), patch.object(
+            self.test_orchestrator.llm_synthesizer, "analyze_and_synthesize", side_effect=_fake_llm
+        ):
+            res = self.client.post("/api/verify/text", json={"text": long_claim, "language": "bn"})
+
+        self.assertEqual(res.status_code, 200)
+        # LLM must receive the full multi-line claim, not just first line truncated at 110 chars
+        self.assertIn("সভাপতি", captured["submitted_summary"])
+        self.assertIn("রিমুভ", captured["submitted_summary"])
+        # AI semantic review returning INSUFFICIENT must prevent false lexical-only SUPPORTED
+        self.assertEqual(res.json()["result"]["verdict"], "UNVERIFIED")
 
 
 if __name__ == "__main__":

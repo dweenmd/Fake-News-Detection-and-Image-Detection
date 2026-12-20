@@ -416,8 +416,9 @@ class VerificationOrchestrator:
         explanations = self.classifier.explain_patterns(analysis_text, language=lang_code)
 
         # Run local+live retrieval and Google Fact Check API concurrently to avoid sequential delays
+        retrieval_top_k = 5 if len(retrieval_query.split()) > 16 else 3
         with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_matches = pool.submit(self.retriever.find_matches, retrieval_query, lang_code, 3)
+            fut_matches = pool.submit(self.retriever.find_matches, retrieval_query, lang_code, retrieval_top_k)
             fut_fc = pool.submit(
                 self.fact_check_service.search_claims_with_status,
                 retrieval_query,
@@ -472,11 +473,16 @@ class VerificationOrchestrator:
             model_note=model_note,
         )
 
+        llm_input_text = (
+            f"{display_title}\n\n{analysis_text}"
+            if verification_type == "url" and display_title and display_title not in analysis_text[:200]
+            else analysis_text
+        )
         llm_res = self.llm_synthesizer.analyze_and_synthesize(
             verification_type=verification_type,
             language_code=lang_code,
             verdict=verdict,
-            submitted_summary=display_title,
+            submitted_summary=llm_input_text,
             fact_check_claims=fact_check_claims,
             sources=analyzed_sources,
             ml_prediction=raw_verdict if model_loaded else None,
@@ -554,6 +560,16 @@ class VerificationOrchestrator:
                     verdict = "MISLEADING"
                     status_label = "Mixed Evidence (AI Review)"
                     summary = "Retrieved evidence shows mixed or nuanced context requiring caution."
+                elif (
+                    stance == "INSUFFICIENT"
+                    and not has_fc_support
+                    and verdict == "SUPPORTED"
+                    and sug_verdict in ("UNVERIFIED", None)
+                ):
+                    verdict = "UNVERIFIED"
+                    predicted_class = "unverified"
+                    status_label = "Insufficient Evidence (AI Review)"
+                    summary = "Retrieved sources do not substantiate the main factual claim(s) in the submitted text."
                 elif (
                     stance == "INSUFFICIENT"
                     and supporting == 0
