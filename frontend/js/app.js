@@ -1805,9 +1805,25 @@
       });
     }
 
+    // Collapsible grouped sample library headers
+    document.querySelectorAll("[data-sample-toggle]").forEach((hdr) => {
+      hdr.addEventListener("click", () => {
+        const box = hdr.closest(".vf-sample-library");
+        if (!box) return;
+        const collapsed = box.classList.toggle("is-collapsed");
+        hdr.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      });
+    });
+
+    function clearSelectedSamples(selector) {
+      document.querySelectorAll(selector).forEach((el) => el.classList.remove("is-selected"));
+    }
+
     document.querySelectorAll(".sample-claim-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const sample = btn.getAttribute("data-sample-text") || "";
+        clearSelectedSamples(".sample-claim-btn");
+        btn.classList.add("is-selected");
         if (dom.textClaimInput) {
           dom.textClaimInput.value = sample;
           dom.textClaimInput.dispatchEvent(new Event("input"));
@@ -1847,6 +1863,7 @@
 
     if (dom.clearTextBtn) {
       dom.clearTextBtn.addEventListener("click", () => {
+        clearSelectedSamples(".sample-claim-btn");
         if (dom.textClaimInput) {
           dom.textClaimInput.value = "";
           dom.textClaimInput.dispatchEvent(new Event("input"));
@@ -1873,9 +1890,13 @@
     document.querySelectorAll(".sample-url-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const sampleUrl = btn.getAttribute("data-sample-url") || "";
+        clearSelectedSamples(".sample-url-btn");
+        btn.classList.add("is-selected");
+        if (dom.urlPreviewCard) dom.urlPreviewCard.classList.add("hidden");
         if (dom.urlInput) {
           dom.urlInput.value = sampleUrl;
           updateUrlFeedback();
+          dom.urlInput.focus();
         }
       });
     });
@@ -1891,6 +1912,7 @@
 
     if (dom.clearUrlBtn) {
       dom.clearUrlBtn.addEventListener("click", () => {
+        clearSelectedSamples(".sample-url-btn");
         if (dom.urlInput) dom.urlInput.value = "";
         if (dom.urlPreviewCard) dom.urlPreviewCard.classList.add("hidden");
         updateUrlFeedback();
@@ -1981,12 +2003,19 @@
     if (dom.replaceImageBtn && dom.imageFileInput) {
       dom.replaceImageBtn.addEventListener("click", () => dom.imageFileInput.click());
     }
-    if (dom.removeImageBtn) dom.removeImageBtn.addEventListener("click", clearSelectedImage);
+    if (dom.removeImageBtn) {
+      dom.removeImageBtn.addEventListener("click", () => {
+        clearSelectedSamples(".sample-image-btn");
+        clearSelectedImage();
+      });
+    }
     document.querySelectorAll(".sample-image-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const imgPath = btn.getAttribute("data-sample-image");
         const imgName = btn.getAttribute("data-sample-name") || "sample.jpg";
         if (!imgPath) return;
+        clearSelectedSamples(".sample-image-btn");
+        btn.classList.add("is-selected");
         hideHomeError();
         try {
           const resp = await window.fetch(imgPath);
@@ -1995,6 +2024,7 @@
           const file = new File([blob], imgName, { type: blob.type || "image/jpeg" });
           selectImageFile(file);
         } catch (err) {
+          btn.classList.remove("is-selected");
           showHomeError(err && err.message ? err.message : "Could not load sample image.");
         }
       });
