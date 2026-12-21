@@ -12,12 +12,8 @@ import requests
 from app.core.config import settings
 from app.services.classifier import detect_language, normalize_bangla_unicode
 
-try:
-    import pandas as pd
-    PANDAS_AVAILABLE = True
-except ImportError:
-    pd = None
-    PANDAS_AVAILABLE = False
+from importlib.util import find_spec
+PANDAS_AVAILABLE = find_spec("pandas") is not None
 
 try:
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -356,6 +352,7 @@ class RetrieverService:
                 return
 
             print("Indexing English verified records from True.csv...")
+            import pandas as pd
             df = pd.read_csv(true_path)
             df["content"] = df["title"].fillna("") + " " + df["text"].fillna("")
             vectorizer = TfidfVectorizer(stop_words="english", max_df=0.7, max_features=50000)
@@ -394,6 +391,7 @@ class RetrieverService:
                 return
 
             print("Indexing Bangla verified records from Authentic-48K.csv...")
+            import pandas as pd
             df = pd.read_csv(auth_path)
             title_col = "headline" if "headline" in df.columns else "title"
             text_col = "content" if "content" in df.columns else "text"

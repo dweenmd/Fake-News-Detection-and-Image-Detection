@@ -67,7 +67,7 @@ if _frontend_dir.is_dir():
     app.mount("/ui", StaticFiles(directory=str(_frontend_dir), html=True), name="frontend-ui")
 
 
-@app.get("/", tags=["Root Endpoints"])
+@app.api_route("/", methods=["GET", "HEAD"], tags=["Root Endpoints"])
 def root():
     """Root metadata & API discovery."""
     return {
@@ -92,6 +92,6 @@ def root():
     }
 
 
-@app.get("/health", tags=["Root Endpoints"])
+@app.api_route("/health", methods=["GET", "HEAD"], tags=["Root Endpoints"])
 def health_redirect():
     return {"status": "ok", "service": settings.PROJECT_NAME, "version": settings.VERSION}

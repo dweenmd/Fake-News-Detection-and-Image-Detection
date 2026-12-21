@@ -812,8 +812,11 @@ class VerificationOrchestrator:
                 public_image_url = None
 
         try:
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                fut_ela = pool.submit(self.image_detector.analyze_for_report, image_bytes, quality)
+            # Run ELA first and free its numpy buffers before parallel AI/reverse-image calls
+            # to avoid simultaneous multi-thread image decoding OOM spikes on 512MB hosts.
+            analysis = self.image_detector.analyze_for_report(image_bytes, quality)
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
                 fut_ai = pool.submit(self.ai_image_detector.analyze, image_bytes)
                 fut_rev = pool.submit(
                     self.reverse_image_service.analyze,
@@ -833,7 +836,6 @@ class VerificationOrchestrator:
                     else None
                 )
 
-                analysis = fut_ela.result()
                 ai_generation = fut_ai.result()
                 reverse_image = fut_rev.result()
                 fc_res = (
@@ -883,6 +885,7 @@ class VerificationOrchestrator:
                 (settings.UPLOADS_DIR / ela_filename).write_bytes(analysis["ela_png_bytes"])
             original_image_url = f"/api/uploads/{orig_filename}"
             ela_image_url = f"/api/uploads/{ela_filename}" if ela_filename else None
+        analysis["ela_png_bytes"] = None
 
         anomaly_flagged = bool(analysis["anomaly_flagged"])
         ai_label = str(ai_generation.get("label") or "UNCERTAIN")

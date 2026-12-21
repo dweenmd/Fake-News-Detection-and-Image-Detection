@@ -7,7 +7,7 @@ from app.services.retriever import RetrieverService
 
 router = APIRouter()
 
-@router.get("/health", response_model=HealthResponse, summary="API Health Check")
+@router.api_route("/health", methods=["GET", "HEAD"], response_model=HealthResponse, summary="API Health Check")
 def health_check(
     classifier: ClassifierService = Depends(get_classifier),
     retriever: RetrieverService = Depends(get_retriever)

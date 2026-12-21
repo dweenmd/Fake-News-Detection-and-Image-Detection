@@ -2,6 +2,7 @@ from io import BytesIO
 import gc
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+import warnings
 
 try:
     import numpy as np
@@ -9,13 +10,6 @@ try:
 except ImportError:
     np = None
     NUMPY_AVAILABLE = False
-
-try:
-    import pandas as pd
-    PANDAS_AVAILABLE = True
-except ImportError:
-    pd = None
-    PANDAS_AVAILABLE = False
 
 try:
     import joblib
@@ -149,9 +143,9 @@ class ImageDetectorService:
                 metadata = self._extract_safe_metadata(img, len(image_bytes))
                 rgb_img = img.convert("RGB")
                 width, height = rgb_img.size
-                # Cap working resolution to 1280px to prevent 512MB OOM spikes on Render Free Tier
-                if max(width, height) > 1280:
-                    rgb_img.thumbnail((1280, 1280))
+                # Cap working resolution to 1024px to prevent 512MB OOM spikes on Render Free Tier
+                if max(width, height) > 1024:
+                    rgb_img.thumbnail((1024, 1024))
 
                 # Re-compress in memory without writing temporary files to disk
                 buffer = BytesIO()
@@ -253,17 +247,19 @@ class ImageDetectorService:
         return list(FEATURE_COLS)
 
     def _predict_with_ml(self, features: dict) -> dict:
-        if not PANDAS_AVAILABLE or not NUMPY_AVAILABLE:
+        if not NUMPY_AVAILABLE:
             return self._predict_with_heuristic(features)
 
         cols = self._resolve_model_feature_cols()
-        row = pd.DataFrame([{col: float(features[col]) for col in cols}])
-        pred = int(self.model.predict(row)[0])
+        row = np.array([[float(features[col]) for col in cols]], dtype=np.float32)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="X does not have valid feature names")
+            pred = int(self.model.predict(row)[0])
 
-        confidence = 75.0
-        if hasattr(self.model, "predict_proba"):
-            probs = self.model.predict_proba(row)[0]
-            confidence = round(float(np.max(probs)) * 100, 2)
+            confidence = 75.0
+            if hasattr(self.model, "predict_proba"):
+                probs = self.model.predict_proba(row)[0]
+                confidence = round(float(np.max(probs)) * 100, 2)
 
         is_edited = pred == 1
         uses_extended = len(cols) == len(EXTENDED_FEATURE_COLS)

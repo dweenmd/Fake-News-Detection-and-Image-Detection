@@ -266,7 +266,17 @@ class AIImageDetectorService:
                 return None
             try:
                 import onnxruntime as ort
-                self._onnx_sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+                sess_opts = ort.SessionOptions()
+                sess_opts.intra_op_num_threads = 1
+                sess_opts.inter_op_num_threads = 1
+                sess_opts.enable_cpu_mem_arena = False
+                sess_opts.enable_mem_pattern = False
+                sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                self._onnx_sess = ort.InferenceSession(
+                    str(onnx_path),
+                    sess_options=sess_opts,
+                    providers=["CPUExecutionProvider"],
+                )
                 print(f"[AIImageDetectorService] Loaded MobileNetV3 ONNX model: {onnx_path}")
             except Exception as exc:
                 print(f"[AIImageDetectorService] Warning: could not load ONNX CNN: {exc}")
