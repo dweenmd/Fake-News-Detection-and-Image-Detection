@@ -23,6 +23,9 @@ __pycache__/
 *.pkl
 *.bin
 *.safetensors
+*.onnx
+*.pth
+*.pt
 *.db
 *.sqlite
 *.sqlite3

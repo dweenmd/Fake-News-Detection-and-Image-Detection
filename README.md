@@ -1,24 +1,46 @@
-# 🛡️ Fake News Detection and Image Detection (VeriFact AI)
+<div align="center">
 
-[![Python Version](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4%2B-orange.svg)](https://scikit-learn.org/)
-[![Image Forensics](https://img.shields.io/badge/Image%20Forensics-ELA%20%2B%20AI%20Check-purple.svg)]()
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+<img src="docs/screenshots/social-preview.png" alt="VeriFact AI — Fake News Detection, AI Image Forensics (ELA) and Bilingual Fact Verification Platform" width="100%" />
 
-A modular, full-stack bilingual (**English & Bangla**) **Fake News Detection, Image Forensics & Fact Verification Platform** (**VeriFact AI**). It combines FastAPI backend services, ML text classification pipelines, Error Level Analysis (ELA) + metadata/AI-image forensics, perceptual-hash reuse detection, hybrid ground-truth retrieval (local verified archives + live web search), and SSRF-protected article scraping.
+# 🛡️ VeriFact AI — Fake News Detection & AI Image Forensics
+
+### Bilingual (English & Bangla) Fake News Detector, Error Level Analysis (ELA) Forensics, AI-Generated Image Checker & Evidence-First Fact Verification Platform
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-verify--fact--ai.vercel.app-0F172A?style=for-the-badge&logo=vercel&logoColor=white)](https://verify-fact-ai.vercel.app)
+[![API Docs](https://img.shields.io/badge/Swagger%20API-Render%20Live-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://verifact-ai-1n26.onrender.com/docs)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.4%2B-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX-MobileNetV3%20CNN-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
+[![GitHub Stars](https://img.shields.io/github/stars/dweenmd/Fake-News-Detection-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/dweenmd/Fake-News-Detection-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection/network/members)
+
+**[Try Live App](https://verify-fact-ai.vercel.app)** · **[Explore API Docs](https://verifact-ai-1n26.onrender.com/docs)** · **[Screenshots](#-screenshots)** · **[Architecture](#-system-architecture)** · **[Quick Start](#-local-installation--setup)**
+
+</div>
+
+---
+
+**VeriFact AI** is a full-stack, open-source **Fake News Detection**, **AI Image Detection**, and **Multimodal Fact Verification** platform supporting both **English** and **Bangla (বাংলা)**.
+
+Unlike black-box classifiers that guess on unseen headlines, VeriFact AI enforces an **Evidence-First Verdict Policy**: it combines leakage-free **TF-IDF + LogisticRegression** models, concurrent **live news & fact-check retrieval**, **AI evidence synthesis**, **Error Level Analysis (ELA)** heatmaps, **MobileNetV3 ONNX / Vision Transformer AI-image detection**, **C2PA & EXIF metadata forensics**, and **perceptual hash (`dHash`) reverse-image matching** to produce transparent, auditable verdicts (`SUPPORTED`, `MISLEADING`, `FALSE`, `UNVERIFIED`).
 
 ---
 
 ## 📑 Table of Contents
 
+- [Live Demo](#-live-demo)
+- [Screenshots](#-screenshots)
+- [Key Capabilities](#-key-capabilities)
+- [Model Benchmarks & Datasets](#-model-benchmarks--datasets)
 - [System Architecture](#-system-architecture)
 - [Repository Structure](#-repository-structure)
-- [Key Capabilities](#-key-capabilities)
 - [Local Installation & Setup](#-local-installation--setup)
 - [Dataset Preparation & Training](#-dataset-preparation--training)
 - [Running Locally](#-running-locally)
-- [Cloud Deployment (Hugging Face + Vercel)](#-cloud-deployment-hugging-face--vercel)
+- [Cloud Deployment (Render + Hugging Face Hub + Vercel)](#-cloud-deployment-render--hugging-face-hub--vercel)
 - [REST API Reference](#-rest-api-reference)
 - [Testing & Diagnostics](#-testing--diagnostics)
 - [Security Practices](#-security-practices)
@@ -26,14 +48,85 @@ A modular, full-stack bilingual (**English & Bangla**) **Fake News Detection, Im
 
 ---
 
+## 🌐 Live Demo
+
+- **Web App (Vercel):** [https://verify-fact-ai.vercel.app](https://verify-fact-ai.vercel.app)
+- **Backend API & Swagger UI (Render):** [https://verifact-ai-1n26.onrender.com/docs](https://verifact-ai-1n26.onrender.com/docs)
+- **Health Endpoint:** [https://verifact-ai-1n26.onrender.com/health](https://verifact-ai-1n26.onrender.com/health)
+
+> **Tip:** Open the Live Demo and try the built-in **Demo Samples** across all 4 verdict categories (**Real**, **Fake**, **Misleading**, **Unverified**) in both **English** and **Bangla**, as well as **Article URL** and **Image Forensics (ELA + AI-Generated)** presets. *(Render free-tier instances sleep after inactivity and wake up in ~30–50 seconds on the first request.)*
+
+---
+
+## 📸 Screenshots
+
+### Light & Dark Mode Dashboard (English & Bangla Verification)
+
+| Light Mode Dashboard | Dark Mode Dashboard |
+| :---: | :---: |
+| ![VeriFact AI Light Mode Dashboard — Bilingual Fake News Detection and Image Forensics UI](docs/screenshots/dashboard-light.png) | ![VeriFact AI Dark Mode Dashboard — English and Bangla Claim Verification UI](docs/screenshots/dashboard-dark.png) |
+
+### Evidence-Grounded Text Claim Verification
+
+![VeriFact AI Live Text Fact-Checking Result showing Supported verdict, confidence score, AI key insights, and corroborating news sources](docs/screenshots/text-verification-result.png)
+
+### Image Forensics — Error Level Analysis (ELA), AI-Image Detection & Reverse Search
+
+![VeriFact AI Image Forensics Report showing original image alongside Error Level Analysis ELA heatmap, 100% AI-Generated classification, dHash, and web matches](docs/screenshots/image-forensics-ela.png)
+
+---
+
+## 🔬 Key Capabilities
+
+1. **Bilingual Fake News Detection (English & Bangla):**
+   - Automatic Unicode script detection (`detect_language`) with Bangla normalization routes claims to leakage-free, headline-augmented English or Bangla TF-IDF + LogisticRegression pipelines with stylometric, ALL-CAPS, and clickbait explainability signals.
+2. **Evidence-First Fact Verification Policy:**
+   - Local ML acts strictly as a stylistic/linguistic signal; claims lacking retrieved corroborating or contradicting evidence return **`UNVERIFIED`** rather than overconfident `SUPPORTED` or `FALSE` guesses.
+   - Multi-claim journalistic query expansion and real news publisher/domain extraction (resolving redirect URLs to original outlets).
+3. **Multi-Layer Image Forensics & AI-Image Detection:**
+   - **Error Level Analysis (ELA):** Computes JPEG recompression residuals (`ela_mean`, `ela_std`, `ela_max`, `high_error_ratio`) plus edge/saturation statistics (capped to 1280px for low-memory cloud execution) and renders a visual ELA heatmap.
+   - **AI-Generated Image Detection:** Layered pipeline combining **C2PA / EXIF / PNG generator metadata inspection** (Midjourney, DALL-E, Stable Diffusion, ComfyUI, Adobe Firefly, Google SynthID/Imagen, Flux, etc.), local **MobileNetV3 ONNX CNN (`image_cnn.onnx`)**, Hugging Face Vision Transformer (`Ateeqq/ai-vs-human-image-detector`), and Gemini Vision fallback.
+   - **Origin & Recycled Media Checks:** Perceptual hashing (`dHash`) for local archive duplicate detection plus reverse-image web matching.
+4. **Hybrid Ground-Truth Retrieval & AI Reasoning:**
+   - Cross-references claims against local verified archives (`True.csv`, `Authentic-48K.csv`) when enabled, alongside concurrent live search (**Google News RSS**, **DuckDuckGo**, **Google Fact Check API**) and evidence-grounded **Gemini LLM synthesis** (`gemini-3.1-flash-lite` with automatic model fallbacks).
+5. **SSRF-Protected Article URL Scraping & Satire Detection:**
+   - Sanitizes submitted URLs, blocks loopback/private/cloud-metadata IP ranges before scraping via `trafilatura`, prevents self-domain corroboration, and flags known satire portals.
+6. **Production-Ready UI & Cloud Efficiency:**
+   - Responsive **Light & Dark Mode** dashboard with browser `localStorage` verification history (`STATELESS_STORAGE=true`), memory-tuned for Render Free 512 MB instances.
+
+---
+
+## 📊 Model Benchmarks & Datasets
+
+### Deduplicated Training Corpora
+
+| Corpus | Verified / Authentic | Fake / AI-Generated | Total | Primary Sources |
+| :--- | ---: | ---: | ---: | :--- |
+| **English Text** | 73,771 | 47,092 | **120,863** | ISOT, WELFake, HuggingFace `GonzaloA/fake_news`, `Erfan-FakeNews-EN` |
+| **Bangla Text (বাংলা)** | 49,209 | 9,737 | **58,946** | BanFakeNews 2.0, HuggingFace `Far121/bangla-fake-news` |
+| **Image Forensics** | 600 | 600 | **1,200** | `Hemg/AI-Generated-vs-Real-Images-Datasets` (ELA + CNN features) |
+
+### English Text Classifier Benchmark (ISOT Holdout)
+
+| Model | Accuracy | Macro Precision | Macro Recall | Macro F1 | Train Time |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **LinearSVC (Balanced)** | **97.32%** | 97.05% | 97.36% | **97.20%** | 8.66s |
+| **LogisticRegression (Balanced — Production)** | **96.05%** | 95.64% | 96.12% | **95.87%** | 4.16s |
+| RandomForest (60 trees) | 92.52% | 91.96% | 92.42% | 92.18% | 19.04s |
+| MultinomialNB | 89.62% | 88.84% | 89.86% | 89.24% | 0.25s |
+
+> *Production uses calibrated **LogisticRegression (Balanced)** for reliable probability estimates, fast inference, and compact memory footprint (~2 MB per model).*
+
+---
+
 ## 🏛️ System Architecture
 
 ```mermaid
 flowchart TD
-    Client([Browser Dashboard / Vercel Frontend / API Client])
+    Client([Vercel Web UI / Browser Dashboard / API Client])
 
     subgraph Gateway & API Layer
-        Client -->|HTTP / JSON / Multipart| FastAPIGateway[FastAPI Gateway: app.main]
+        Client -->|HTTPS / JSON / Multipart| FastAPIGateway[FastAPI Gateway: app.main]
         FastAPIGateway --> VerifyRouter[Verification API: /api/verify/* & /api/history]
         FastAPIGateway --> V1Router[V1 API: /api/v1/*]
         FastAPIGateway --> StaticUI[Mounted UI: /ui]
@@ -44,18 +137,19 @@ flowchart TD
         Orchestrator --> Scraper[ScraperService + SSRF Guard]
         Orchestrator --> Classifier[ClassifierService: EN & BN ML]
         Orchestrator --> Retriever[RetrieverService: Local TF-IDF + Live Search]
-        Orchestrator --> ImageDet[ImageDetectorService: ELA + ML]
-        Orchestrator --> AIImg[AIImageDetectorService]
-        Orchestrator --> RevImg[ReverseImageService + pHash]
-        Orchestrator --> FactCheck[FactCheckService]
-        Orchestrator --> LLM[LLMSynthesizerService]
+        Orchestrator --> ImageDet[ImageDetectorService: ELA + 9-Feature ML]
+        Orchestrator --> AIImg[AIImageDetectorService: C2PA/EXIF + ONNX CNN + ViT + Vision]
+        Orchestrator --> RevImg[ReverseImageService + dHash]
+        Orchestrator --> FactCheck[FactCheckService: Google Fact Check + RSS]
+        Orchestrator --> LLM[LLMSynthesizerService: Gemini Evidence Reasoning]
     end
 
     subgraph Storage & Model Artifacts
-        Classifier --> Models[(models/*.joblib via HF Hub)]
+        Classifier --> Models[(models/*.joblib & image_cnn.onnx via HF Hub)]
         ImageDet --> Models
-        Retriever --> DataDir[(data/: Verified CSVs & Caches)]
-        Orchestrator --> DB[(data/verifact.db: SQLite History)]
+        AIImg --> Models
+        Retriever --> DataDir[(data/: Verified CSVs & Live Web)]
+        Orchestrator --> DB[(SQLite History / Browser LocalStorage)]
     end
 ```
 
@@ -66,8 +160,8 @@ flowchart TD
 ```text
 Fake-News-Detection-and-Image-Detection/
 │
-├── app/                                 # FastAPI Backend Application
-│   ├── main.py                          # App entrypoint, CORS, /ui static mount
+├── app/                                 # FastAPI Backend Application (v2.2.0)
+│   ├── main.py                          # App entrypoint, CORS, HEAD /health, /ui mount
 │   ├── api/
 │   │   ├── verify_router.py             # /api/verify/*, /api/history, /api/uploads/*, /api/system/about
 │   │   └── v1/
@@ -80,74 +174,62 @@ Fake-News-Detection-and-Image-Detection/
 │   │   └── news.py                      # Pydantic request/response schemas
 │   └── services/
 │       ├── classifier.py                # EN & BN text ML inference + explainability
-│       ├── image_detector.py            # ELA + 9-feature image forensics classifier
-│       ├── ai_image_detector.py         # Metadata & optional HF AI-image detector
-│       ├── reverse_image.py             # Perceptual hash & reverse image checks
-│       ├── retriever.py                 # Local TF-IDF retrieval + live search fallback
-│       ├── fact_check.py                # Google Fact Check & RSS corroboration
-│       ├── llm_synthesizer.py           # Optional Gemini evidence reasoning & summary
+│       ├── image_detector.py            # ELA heatmap + 9-feature image forensics classifier
+│       ├── ai_image_detector.py         # EXIF/C2PA + MobileNetV3 ONNX + HF ViT + Gemini Vision
+│       ├── reverse_image.py             # Perceptual hash (dHash) & reverse image search
+│       ├── retriever.py                 # Local TF-IDF retrieval + concurrent live search
+│       ├── fact_check.py                # Google Fact Check API & News RSS corroboration
+│       ├── llm_synthesizer.py           # Evidence-grounded Gemini reasoning & summary
 │       ├── nli_verifier.py              # Optional ONNX INT8 NLI claim-vs-evidence verifier
-│       ├── scraper.py                   # Trafilatura article extractor
-│       ├── video_verifier.py            # Keyframe extraction helper
+│       ├── scraper.py                   # SSRF-safe Trafilatura article extractor
+│       ├── video_verifier.py            # Video keyframe extraction helper
 │       ├── database.py                  # SQLite verification history store
 │       ├── verifier.py                  # Multimodal verification orchestrator
 │       └── container.py                 # Thread-safe singleton service container
 │
-├── frontend/                            # Standalone Static Frontend (Vercel-ready)
-│   ├── index.html                       # Dashboard UI (Text, URL, Image, History)
-│   ├── css/styles.css
+├── frontend/                            # Standalone Static Frontend (Vercel-deployed)
+│   ├── index.html                       # Light/Dark SPA UI + SEO/OG/JSON-LD metadata
+│   ├── robots.txt                       # Search engine crawl rules
+│   ├── sitemap.xml                      # XML sitemap for indexing
+│   ├── assets/                          # Sample images, backgrounds & og-preview.png
+│   ├── css/styles.css                   # Responsive Light/Dark design system
 │   └── js/
-│       ├── config.js                    # Runtime API_BASE configuration for deployment
+│       ├── config.js                    # Runtime API_BASE configuration
 │       ├── api.js                       # Centralized API client
-│       ├── app.js                       # UI interactions & rendering
-│       └── background-engine.js
+│       ├── app.js                       # SPA controller, demo presets & history
+│       └── background-engine.js         # Dynamic frosted background engine
 │
-├── pipelines/                           # ML Training & Evaluation Pipelines
+├── docs/screenshots/                    # High-res app screenshots & social preview banner
+├── pipelines/                           # ML Training, Benchmarking & Evaluation Pipelines
 │   ├── train_en.py                      # Leakage-free English TF-IDF + LogisticRegression
 │   ├── train_bn.py                      # Leakage-free Bangla TF-IDF + LogisticRegression
 │   ├── train_nli_colab.py               # Colab/Kaggle NLI fine-tuning & ONNX INT8 export
 │   ├── compare_models.py                # Benchmark model comparison
-│   ├── evaluate.py                      # Short-claim holdout evaluation (data/eval_claims.json)
-│   └── build_mega_dataset.py            # Dataset aggregation utilities
+│   ├── evaluate.py                      # Short-claim holdout evaluation
+│   └── build_mega_dataset.py            # Multi-source dataset deduplication utilities
 │
 ├── scripts/                             # Operational & Deployment Scripts
-│   ├── hf_models.py                     # Upload/download models & caches via Hugging Face Hub
+│   ├── hf_models.py                     # Upload/download .joblib & .onnx models via HF Hub
 │   ├── check_system.py                  # System & artifact diagnostics
 │   ├── collect_ela_dataset.py           # ELA image feature dataset builder
 │   ├── train_image_model.py             # Image forensics model training
-│   └── run_server.py                    # Server launcher
+│   └── run_server.py                    # Local Uvicorn launcher
 │
-├── tests/                               # Automated Unit & Integration Tests
+├── tests/                               # 33 Automated Unit & Integration Tests
 │   ├── test_api_verification.py
 │   ├── test_image_detector.py
 │   ├── test_multimodal_factcheck.py
 │   ├── test_schemas.py
 │   └── test_security.py
 │
-├── .github/workflows/
-│   └── sync-hf-space.yml                # Auto-sync main branch to Hugging Face Space
-├── Dockerfile                           # Production container (HF Spaces / Docker hosts)
-├── .dockerignore
+├── project_reports/                     # Model comparison & dataset provenance reports
+├── render.yaml                          # Render Free blueprint (512 MB RAM optimized)
+├── Dockerfile                           # Production container (Docker / Cloud Run / HF)
 ├── .env.example                         # Environment variable template (no secrets)
-├── .gitignore                           # Excludes .env, keys, DBs, CSVs, .joblib weights
+├── LICENSE                              # MIT License
 ├── requirements.txt
 └── run.py                               # Local dev entrypoint: python run.py
 ```
-
----
-
-## 🔬 Key Capabilities
-
-1. **Bilingual Text Fake News Detection (EN & BN):**
-   - Automatic script detection (`detect_language`) routes claims to leakage-free, headline-augmented English or Bangla TF-IDF + LogisticRegression pipelines with stylometric/clickbait pattern explainability.
-2. **Evidence-First Verdict Policy:**
-   - Local ML acts strictly as a stylistic signal; claims without retrieved corroborating or contradicting evidence return `UNVERIFIED` rather than overconfident `SUPPORTED`/`FALSE` guesses.
-3. **Image Forensics & AI-Image Checks:**
-   - Computes Error Level Analysis (ELA) residuals (`ela_mean`, `ela_std`, `ela_max`, `high_error_ratio`) plus edge/saturation statistics, EXIF editing-software signatures, perceptual hash (`dHash`) reuse matching, and deep-learning AI-image classification (HF ViT / Vision API).
-4. **Hybrid Ground-Truth Retrieval & Fact-Checking:**
-   - Cross-references claims against cached verified archives (`True.csv`, `Authentic-48K.csv`) when present, alongside concurrent live search (Google News RSS, DuckDuckGo, Google Fact Check API) and LLM evidence-grounded reasoning (`gemini-3.1-flash-lite` with fallbacks).
-5. **SSRF-Protected URL Scraping & Satire Portal Detection:**
-   - Sanitizes submitted URLs, blocks loopback/private/cloud-metadata IP ranges before scraping with `trafilatura`, excludes self-domain corroboration, and flags known satire domains.
 
 ---
 
@@ -176,24 +258,24 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
-Copy `.env.example` to `.env` and fill in any optional API keys locally (never commit `.env`).
+Copy `.env.example` to `.env` and fill in any optional API keys (`GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`, `HF_TOKEN`). **Never commit `.env`.**
 
 ---
 
 ## 📦 Dataset Preparation & Training
 
-Trained model weights (`*.joblib`) and datasets (`*.csv`) are excluded from Git via `.gitignore` because they exceed GitHub's 100 MB file limit.
+Trained model weights (`*.joblib`, `*.onnx`, `*.pth`) and raw datasets (`*.csv`) are excluded from Git via `.gitignore` and synced through **Hugging Face Model Hub** (`scripts/hf_models.py`).
 
-Place training CSVs inside `data/`:
+To train models locally from scratch, place training CSVs inside `data/`:
 
 | File | Language | Description |
-|---|---|---|
-| `True.csv` | English | Verified authentic English articles (ISOT) |
-| `Fake.csv` | English | Misinformation English articles (ISOT) |
+| :--- | :--- | :--- |
+| `True.csv` | English | Verified authentic English articles (ISOT / Mega corpus) |
+| `Fake.csv` | English | Misinformation English articles (ISOT / Mega corpus) |
 | `Authentic-48K.csv` | Bangla | Verified authentic Bangla articles (BanFakeNews) |
 | `Fake-1K.csv` | Bangla | Fact-checked false Bangla articles (BanFakeNews) |
 
-Run training pipelines when updating models:
+Run training pipelines:
 ```bash
 python pipelines/train_en.py
 python pipelines/train_bn.py
@@ -212,7 +294,7 @@ python run.py
 - **Swagger API Docs:** `http://127.0.0.1:8000/docs`
 - **Health Check:** `http://127.0.0.1:8000/health`
 
-Alternatively, serve `frontend/` separately on port `3000`:
+Or serve the standalone `frontend/` directory on port `3000`:
 ```bash
 cd frontend
 python -m http.server 3000
@@ -220,53 +302,47 @@ python -m http.server 3000
 
 ---
 
-## ☁️ Cloud Deployment (Render Free + Hugging Face Hub + Vercel)
+## ☁️ Cloud Deployment (Render + Hugging Face Hub + Vercel)
 
-This project separates **Code (GitHub)**, **Trained Models (Hugging Face Model Hub)**, **ML Backend (Render Free Web Service, no Docker needed)**, and **Static Frontend (Vercel)**.
+This architecture separates **Code (GitHub)**, **Model Weights (Hugging Face Hub)**, **ML Backend (Render Free Web Service)**, and **Static Frontend (Vercel)**.
 
 ### Step 1: Upload Trained Models to Hugging Face Hub
-Create a **Write** token at Hugging Face Settings, then upload from your local machine:
 ```powershell
 $env:HF_TOKEN="hf_your_write_token"
 python scripts/hf_models.py upload --repo dweenmd/verifact-models --private
 ```
-*(Add `--include-data` only if deploying on a host with >= 2 GB RAM; omit it for Render Free 512 MB so live web search is used.)*
+Uploads `fake_news_model.joblib`, `fake_news_model_bn.joblib`, `image_forensics_model.joblib`, and `image_cnn.onnx`.
 
-### Step 2: Deploy Backend to Render (Python 3 — No Docker Needed)
-1. In **Render → New → Web Service** (or **Blueprint** using `render.yaml`), connect your GitHub repository and select **Language: Python 3** (free plan):
+### Step 2: Deploy Backend to Render (using `render.yaml`)
+1. In **Render → New → Blueprint** (or Web Service), connect this GitHub repo.
+2. `render.yaml` automatically configures:
    - **Build Command:** `pip install -r requirements.txt && python scripts/hf_models.py download`
-   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 10`
    - **Health Check Path:** `/health`
-2. Add **Environment Variables**:
-   - `PYTHON_VERSION` = `3.12.10`
-   - `HF_MODEL_REPO` = `dweenmd/verifact-models`
-   - `HF_TOKEN` = your Hugging Face token (required since the model repo is private)
-   - `HF_DOWNLOAD_DATASETS` = `false`
-   - `ENABLE_HF_AI_IMAGE_DETECTOR` = `false`
-   - Optional API keys from `.env.example` (`GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`)
-
-*(Note: A `Dockerfile` is also included for Docker-based hosts such as Google Cloud Run, Railway, or a VPS.)*
+   - **Memory Guards:** `MALLOC_ARENA_MAX=2`, single-threaded BLAS/OMP, `STATELESS_STORAGE=true`
+3. Add secret environment variables in Render Dashboard: `HF_TOKEN`, `GEMINI_API_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `SERPAPI_KEY`.
 
 ### Step 3: Deploy Frontend to Vercel
 1. Set your Render backend URL in `frontend/js/config.js`:
    ```js
-   window.VERIFACT_CONFIG = {
-     API_BASE: "https://<your-render-service>.onrender.com",
+   window.VERIFACT_CONFIG = window.VERIFACT_CONFIG || {
+     API_BASE: "https://verifact-ai-1n26.onrender.com",
    };
    ```
-2. Import the GitHub repository in **Vercel** with **Root Directory** set to `frontend` and deploy.
+2. Import this GitHub repository in **Vercel** with **Root Directory** set to `frontend` and deploy.
 
 ---
 
 ## 📡 REST API Reference
 
 | Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/health`, `/api/v1/health` | Service & model readiness status |
-| `POST` | `/api/verify/text` | Full multimodal text claim verification |
+| :--- | :--- | :--- |
+| `GET` / `HEAD` | `/health`, `/api/v1/health` | Service & model readiness status |
+| `GET` | `/api/system/about` | Live engine diagnostics & active detector status |
+| `POST` | `/api/verify/text` | Full multimodal English/Bangla text claim verification |
 | `POST` | `/api/verify/url/preview` | SSRF-safe URL article extraction preview |
-| `POST` | `/api/verify/url` | Full verification of a news URL |
-| `POST` | `/api/verify/image` | Image forensics (ELA + ML + metadata + pHash) |
+| `POST` | `/api/verify/url` | Full fact verification of a news article URL |
+| `POST` | `/api/verify/image` | Image forensics (ELA + ML + ONNX/ViT AI check + EXIF + dHash) |
 | `POST` | `/api/verify/video` | Video keyframe verification |
 | `GET` | `/api/history` | List persisted verification history |
 | `GET` / `DELETE` | `/api/history/{id}` | Retrieve or delete a verification record |
@@ -285,7 +361,7 @@ python scripts/check_system.py
 # Evaluate EN & BN models on short-claim holdout benchmark
 python pipelines/evaluate.py
 
-# Run automated unit & API tests
+# Run all 33 automated unit & API integration tests
 python -m unittest discover -s tests -v
 ```
 
@@ -293,12 +369,19 @@ python -m unittest discover -s tests -v
 
 ## 🔒 Security Practices
 
-- **Never commit `.env`, API keys, certificates, or SQLite databases** — all are excluded in `.gitignore`.
-- Store third-party API keys (`GEMINI_API_KEY`, `SERPAPI_KEY`, `GOOGLE_FACTCHECK_API_KEY`, `HF_TOKEN`) strictly in **Hugging Face Space Secrets** and **GitHub Actions Secrets**.
-- All user-submitted URLs pass through `app/core/security.py` SSRF checks before server-side fetching.
+- **No committed secrets:** `.env`, API keys, certificates, and local SQLite databases are strictly excluded in `.gitignore`.
+- **Cloud secret management:** Store `GEMINI_API_KEY`, `SERPAPI_KEY`, `GOOGLE_FACTCHECK_API_KEY`, and `HF_TOKEN` solely in **Render Environment Variables** and **GitHub Actions Secrets**.
+- **SSRF defense:** Every user-submitted URL is validated and resolved by `app/core/security.py` to block private, loopback, and cloud-metadata IP ranges before scraping.
+- **Error sanitization:** External API errors redact query-string tokens/keys (`?key=***`) before logging or returning diagnostics.
+
+---
+
+## 🤝 Contributing
+
+Contributions, issues, and feature requests are welcome! Feel free to open an issue or submit a Pull Request. If you find **VeriFact AI** useful for research, journalism, or ML learning, please consider giving this repository a ⭐ **Star**!
 
 ---
 
 ## 📄 License
 
-Distributed under the [MIT License](LICENSE).
+Distributed under the [MIT License](LICENSE). Copyright © 2026 [Dween Mohammad](https://github.com/dweenmd).
