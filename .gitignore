@@ -26,15 +26,21 @@ __pycache__/
 *.onnx
 *.pth
 *.pt
+# Keep compact production inference models (~14 MB total) bundled for out-of-the-box local runs
+!models/fake_news_model.joblib
+!models/fake_news_model_bn.joblib
+!models/image_forensics_model.joblib
+!models/image_cnn.onnx
 *.db
 *.sqlite
 *.sqlite3
 data/uploads/
 data/image_samples/
 
-# Local Documentation, Private Guides & Logs
+# Local Documentation, Private Academic Reports/Guides & Logs
 local_docs/
 project_reports/VERIFACT_AI_GitHub_Sync_Guide.*
+project_reports/VeriFact_AI_*
 *.log
 tmp/
 

@@ -38,7 +38,7 @@ Unlike black-box classifiers that guess on unseen headlines, VeriFact AI enforce
 - [System Architecture](#-system-architecture)
 - [Repository Structure](#-repository-structure)
 - [Local Installation & Setup](#-local-installation--setup)
-- [Dataset Preparation & Training](#-dataset-preparation--training)
+- [Pre-Trained Models, Datasets & Training](#-pre-trained-models-datasets--training)
 - [Running Locally](#-running-locally)
 - [Cloud Deployment (Render + Hugging Face Hub + Vercel)](#-cloud-deployment-render--hugging-face-hub--vercel)
 - [REST API Reference](#-rest-api-reference)
@@ -200,6 +200,11 @@ Fake-News-Detection-and-Image-Detection/
 │       └── background-engine.js         # Dynamic frosted background engine
 │
 ├── docs/screenshots/                    # High-res app screenshots & social preview banner
+├── models/                              # Bundled pre-trained inference models (~14 MB total)
+│   ├── fake_news_model.joblib           # English TF-IDF + LogisticRegression classifier
+│   ├── fake_news_model_bn.joblib        # Bangla TF-IDF + LogisticRegression classifier
+│   ├── image_forensics_model.joblib     # 9-feature ELA image forensics classifier
+│   └── image_cnn.onnx                   # MobileNetV3 ONNX AI-image detector
 ├── pipelines/                           # ML Training, Benchmarking & Evaluation Pipelines
 │   ├── train_en.py                      # Leakage-free English TF-IDF + LogisticRegression
 │   ├── train_bn.py                      # Leakage-free Bangla TF-IDF + LogisticRegression
@@ -262,9 +267,11 @@ Copy `.env.example` to `.env` and fill in any optional API keys (`GEMINI_API_KEY
 
 ---
 
-## 📦 Dataset Preparation & Training
+## 📦 Pre-Trained Models, Datasets & Training
 
-Trained model weights (`*.joblib`, `*.onnx`, `*.pth`) and raw datasets (`*.csv`) are excluded from Git via `.gitignore` and synced through **Hugging Face Model Hub** (`scripts/hf_models.py`).
+All **4 compact production inference models (~14.1 MB total)** are bundled directly in `models/` (`fake_news_model.joblib`, `fake_news_model_bn.joblib`, `image_forensics_model.joblib`, `image_cnn.onnx`) so you can run `python run.py` immediately after cloning with zero extra downloads.
+
+Large raw datasets (`*.csv`), training checkpoints (`*.pth`), and optional offline retriever caches (`data/*_retriever_cache.joblib`) are excluded from Git via `.gitignore` and can be synced via **Hugging Face Model Hub** (`scripts/hf_models.py`).
 
 To train models locally from scratch, place training CSVs inside `data/`:
 
