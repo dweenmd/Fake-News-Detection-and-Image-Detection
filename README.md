@@ -14,8 +14,8 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.4%2B-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX-MobileNetV3%20CNN-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
-[![GitHub Stars](https://img.shields.io/github/stars/dweenmd/Fake-News-Detection-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/dweenmd/Fake-News-Detection-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection/network/members)
+[![GitHub Stars](https://img.shields.io/github/stars/dweenmd/Fake-News-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-and-Image-Detection/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/dweenmd/Fake-News-and-Image-Detection?style=social)](https://github.com/dweenmd/Fake-News-and-Image-Detection/network/members)
 
 **[Try Live App](https://verify-fact-ai.vercel.app)** · **[Explore API Docs](https://verifact-ai-1n26.onrender.com/docs)** · **[Screenshots](#-screenshots)** · **[Architecture](#-system-architecture)** · **[Quick Start](#-local-installation--setup)**
 
@@ -158,7 +158,7 @@ flowchart TD
 ## 📁 Repository Structure
 
 ```text
-Fake-News-Detection-and-Image-Detection/
+Fake-News-and-Image-Detection/
 │
 ├── app/                                 # FastAPI Backend Application (v2.2.0)
 │   ├── main.py                          # App entrypoint, CORS, HEAD /health, /ui mount
@@ -242,8 +242,8 @@ Fake-News-Detection-and-Image-Detection/
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/dweenmd/Fake-News-Detection-and-Image-Detection.git
-cd Fake-News-Detection-and-Image-Detection
+git clone https://github.com/dweenmd/Fake-News-and-Image-Detection.git
+cd Fake-News-and-Image-Detection
 ```
 
 ### 2. Create & Activate Virtual Environment
